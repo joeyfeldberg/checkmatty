@@ -28,6 +28,16 @@ cell with solid quadrant glyphs, and uses standard chess glyphs when space
 is tight. Choose `npm start -- --graphics halfblocks` for two samples per
 cell, `--graphics unicode` for glyphs, or `--no-animation` for immediate moves.
 
+## Main menu
+
+Choose **Local play** for two players at one terminal or **Play Maia-3** to
+pick your side and rating. Press `m` during a game to return to the menu,
+then choose **Resume game** or press `Esc` to continue where you left off.
+
+Switch **Launch to main menu** to **Launch last mode** to start a fresh game
+in your last selected mode each time. Maia's side and rating carry over.
+Passing `--engine` starts the requested opponent directly for that launch.
+
 ## Board and piece themes
 
 Press `t` to open the theme picker. Use `Tab` to switch between **Board** and
@@ -107,6 +117,8 @@ search engine that occasionally injects an artificial mistake. The CPU-friendly
 The managed preset requires [`uv`](https://docs.astral.sh/uv/getting-started/installation/)
 on `PATH` for initial setup.
 
+Choose **Play Maia-3** from the main menu, or launch directly with:
+
 ```sh
 npm start -- --engine maia --engine-elo 1500
 ```
@@ -176,6 +188,7 @@ installed as separate software from its pinned
 | `f` | Flip the board |
 | `c` | Toggle coordinates |
 | `t` | Choose board and piece themes independently |
+| `m` | Open the main menu |
 | `n` | Start a new game |
 | `?` | Toggle the controls overlay |
 | `q` or `Ctrl-C` | Quit |

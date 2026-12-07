@@ -4,6 +4,9 @@ export type Kind = "p" | "n" | "b" | "r" | "q" | "k"
 export type Direction = "left" | "right" | "up" | "down"
 export type Promotion = "queen" | "rook" | "bishop" | "knight"
 export type ThemePart = "board" | "pieces"
+export type GameSide = "white" | "black"
+export type SavedGame = { mode: "local" } | { mode: "maia"; side: GameSide; elo: number }
+export type GameChoice = SavedGame | { mode: "configured" }
 
 export type Appearance = Record<ThemePart, string>
 
@@ -28,6 +31,7 @@ export type Request =
   | { type: "square"; square: string }
   | { type: "promote"; piece: Promotion }
   | ({ type: "appearance" } & Partial<Appearance>)
+  | { type: "startGame"; game: GameChoice }
   | { type: "activate" | "cancel" | "undo" | "newGame" | "flip" | "coordinates" | "install" | "quit" }
 
 export interface JournalMove {
@@ -64,6 +68,8 @@ export interface Snapshot {
   animate: boolean
   appearance: Appearance
   themes?: Theme[]
+  startedGame?: GameChoice
+  startError?: string
   pieceAtlas?: { size: number; data: string }
   journal?: JournalMove[]
 }

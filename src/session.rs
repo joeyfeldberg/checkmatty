@@ -9,7 +9,7 @@ use std::{
 };
 
 use base64::{Engine, engine::general_purpose::STANDARD};
-use color_eyre::eyre::Result;
+use color_eyre::eyre::{Result, bail};
 use flate2::{Compression, write::ZlibEncoder};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -17,7 +17,7 @@ use serde_json::json;
 use crate::{
     app::{App, Command, EngineSetupState},
     chess::{CastleSide, Color, GameStatus, Piece, Square},
-    cli::{Cli, GraphicsMode},
+    cli::{Cli, GraphicsMode, HumanColor},
     render::{Orientation, PRESS_TILE_SIZE, press_piece_atlas},
     terminal::{GameSession, LoopControl},
     themes::{Appearance, THEMES, ThemeId},
@@ -39,6 +39,9 @@ enum Request {
     },
     Undo,
     NewGame,
+    StartGame {
+        game: GameChoice,
+    },
     Flip,
     Coordinates,
     Appearance {
@@ -47,6 +50,57 @@ enum Request {
     },
     Install,
     Quit,
+}
+
+#[derive(Clone, Copy, Deserialize, Serialize)]
+#[serde(tag = "mode", rename_all = "camelCase")]
+enum GameChoice {
+    Local,
+    Maia { side: GameSide, elo: u16 },
+    Configured,
+}
+
+#[derive(Clone, Copy, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum GameSide {
+    White,
+    Black,
+}
+
+impl GameChoice {
+    fn start(self, original: &Cli) -> Result<GameSession> {
+        let mut cli = original.clone();
+        match self {
+            Self::Local => cli.engine = None,
+            Self::Configured => {
+                if cli.engine.is_none() {
+                    bail!("Start Gambit Press with --engine to select a configured opponent.");
+                }
+            }
+            Self::Maia { side, elo } => {
+                if !(600..=2600).contains(&elo) {
+                    bail!("Choose a Maia rating between 600 and 2600 Elo.");
+                }
+                if !cli
+                    .engine
+                    .as_deref()
+                    .is_some_and(|engine| engine.eq_ignore_ascii_case("maia"))
+                {
+                    cli.engine_args.clear();
+                    cli.engine_options.clear();
+                    cli.engine_movetime_ms = None;
+                    cli.engine_nodes = None;
+                }
+                cli.engine = Some("maia".into());
+                cli.human_color = match side {
+                    GameSide::White => HumanColor::White,
+                    GameSide::Black => HumanColor::Black,
+                };
+                cli.engine_elo = Some(elo);
+            }
+        }
+        GameSession::new(&cli)
+    }
 }
 
 #[derive(Deserialize)]
@@ -95,7 +149,7 @@ impl Request {
             Self::NewGame => Command::NewGame,
             Self::Flip => Command::FlipBoard,
             Self::Coordinates => Command::ToggleCoordinates,
-            Self::Appearance { .. } => return None,
+            Self::Appearance { .. } | Self::StartGame { .. } => return None,
             Self::Install => Command::InstallEngine,
             Self::Quit => Command::Quit,
         })
@@ -243,6 +297,24 @@ pub fn run(cli: &Cli) -> Result<()> {
             Err(RecvTimeoutError::Timeout) => None,
             Err(RecvTimeoutError::Disconnected) => break,
         };
+        if let Some(Request::StartGame { game: choice }) = request {
+            let state = match choice.start(cli) {
+                Ok(next) => {
+                    game = next;
+                    revision = game.app.position_revision();
+                    let mut state = snapshot(&game.app, cli, appearance, true);
+                    state["startedGame"] = json!(choice);
+                    state
+                }
+                Err(error) => {
+                    let mut state = snapshot(&game.app, cli, appearance, false);
+                    state["startError"] = json!(error.to_string());
+                    state
+                }
+            };
+            send_snapshot(&mut output, &state)?;
+            continue;
+        }
         if let Some(Request::Appearance { board, pieces }) = request {
             let old_pieces = appearance.pieces;
             appearance.board = board.unwrap_or(appearance.board);

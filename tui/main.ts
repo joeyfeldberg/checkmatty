@@ -5,6 +5,7 @@ import { colorDepthOf, runApp } from "tui"
 import { createChessApp } from "./app.ts"
 import { probeOrcaGraphics } from "./graphics.ts"
 import type { Snapshot } from "./model.ts"
+import { preferencesPath, readPreferences, writePreferences } from "./preferences.ts"
 
 const cwd = fileURLToPath(new URL("..", import.meta.url))
 const args = process.argv.slice(2)
@@ -36,6 +37,11 @@ if (args.some((arg) => ["-h", "--help", "-V", "--version"].includes(arg))) {
 }
 
 async function run(nativeGraphics: boolean, orcaImages: boolean) {
+  const path = preferencesPath()
+  const preferences = readPreferences(path)
+  const engineArgument = args.findIndex((arg) => arg === "--engine" || arg.startsWith("--engine="))
+  const engine = engineArgument < 0 ? undefined : args[engineArgument].split("=")[1] ?? args[engineArgument + 1]
+  const lastGame = engineArgument < 0 && preferences.startup === "last" ? preferences.lastGame : undefined
   const child = spawn("cargo", [...cargo, "--stdio", ...args], { cwd, stdio: "pipe" })
   let stderr = ""
   let closing = false
@@ -48,6 +54,13 @@ async function run(nativeGraphics: boolean, orcaImages: boolean) {
     () => app.stop(),
     colors === "none",
     orcaImages,
+    {
+      preferences,
+      showMenu: engineArgument < 0 && !lastGame,
+      autoStart: lastGame?.mode === "maia" ? lastGame : undefined,
+      configuredEngine: !!engine && engine.toLowerCase() !== "maia",
+      save: (next) => writePreferences(path, next),
+    },
   )
   const app = runApp({ ...controller.options, colors })
 

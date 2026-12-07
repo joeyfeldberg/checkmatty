@@ -1,9 +1,13 @@
 import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { test } from "node:test"
 import { createTestApp } from "tui"
 import { createChessApp } from "./app.ts"
 import type { Request, Snapshot } from "./model.ts"
+import { readPreferences, writePreferences, type Preferences } from "./preferences.ts"
 
 const moves: Request[] = [
   { type: "activate" },
@@ -24,10 +28,11 @@ const moves: Request[] = [
   { type: "quit" },
 ]
 
-function session(requests: Request[], flags: string[] = []): Snapshot[] {
+function session(requests: Request[], flags: string[] = [], dataDir?: string): Snapshot[] {
   const result = spawnSync("cargo", ["run", "--quiet", "--bin", "chess-tui", "--", "--stdio", ...flags], {
     input: requests.map((request) => JSON.stringify(request)).join("\n") + "\n",
     encoding: "utf8",
+    env: dataDir ? { ...process.env, CHESS_TUI_DATA_DIR: dataDir } : process.env,
     timeout: 120_000,
   })
   assert.equal(result.status, 0, result.error?.message ?? result.stderr)
@@ -58,6 +63,99 @@ test("Rust publishes correct legal targets, replay positions and undo", () => {
   const castle = states.find((state) => state.journal?.at(-1)?.san === "O-O")
   assert.deepEqual(castle?.journal?.at(-1)?.rook, ["h1", "f1"])
   assert.equal(states.at(-1)?.journal?.at(-1)?.captureSquare, "d5")
+})
+
+test("the menu starts Maia with the selected side and Elo and remembers it on acknowledgement", () => {
+  const requests: Request[] = []
+  const saved: Preferences[] = []
+  const controller = createChessApp((request) => requests.push(request), () => {}, false, false, {
+    preferences: { startup: "menu" },
+    showMenu: true,
+    save: (preferences) => saved.push(preferences),
+  })
+  controller.update(initial)
+  const app = createTestApp({ ...controller.options, columns: 80, rows: 24 })
+  assert.ok(app.find("Choose a game"))
+  const startup = app.find("Launch to main menu")!
+  app.click(startup.x, startup.y)
+  assert.ok(app.find("Launch last mode"))
+  const maia = app.find("Play Maia-3")!
+  app.click(maia.x, maia.y)
+  app.press("right")
+  app.press("down")
+  app.press("right")
+  app.press("down")
+  app.press("enter")
+  const game = { mode: "maia", side: "black", elo: 1600 } as const
+  assert.deepEqual(requests, [{ type: "startGame", game }])
+  assert.deepEqual(saved, [{ startup: "last" }])
+  controller.update({ ...initial, startedGame: game, setup: { phase: "prompt" } })
+  app.resize(80, 24)
+  assert.ok(app.find("Set up Maia-3"))
+  assert.deepEqual(saved.at(-1), { startup: "last", lastGame: game })
+  app.press("escape")
+  assert.ok(app.find("Resume game"))
+  app.press("escape")
+  assert.ok(app.find("Set up Maia-3"))
+})
+
+test("returning from the menu resumes play and replacing a game requires confirmation", () => {
+  const { app, requests } = open(e4)
+  app.press("m")
+  const local = app.find("Local play")!
+  app.click(local.x, local.y)
+  assert.ok(app.find("Replace current game?"))
+  app.press("enter")
+  app.press("escape")
+  assert.ok(app.find("Pawn  e2 → e4"))
+  assert.deepEqual(requests, [])
+  app.press("m")
+  app.press("down")
+  app.press("enter")
+  app.press("down")
+  app.press("enter")
+  assert.deepEqual(requests, [{ type: "startGame", game: { mode: "local" } }])
+})
+
+test("a saved Maia choice starts once and malformed preferences recover to the menu", (context) => {
+  const dataDir = mkdtempSync(join(tmpdir(), "gambit-press-"))
+  context.after(() => rmSync(dataDir, { recursive: true, force: true }))
+  const path = join(dataDir, "settings.json")
+  assert.deepEqual(readPreferences(path), { startup: "menu" })
+  const game = { mode: "maia", side: "black", elo: 1700 } as const
+  writePreferences(path, { startup: "last", lastGame: game })
+  const preferences = readPreferences(path)
+  assert.deepEqual(preferences, { startup: "last", lastGame: game })
+  const requests: Request[] = []
+  const controller = createChessApp((request) => requests.push(request), () => {}, false, false, {
+    preferences,
+    showMenu: false,
+    autoStart: game,
+    save: () => assert.fail("Autostart should leave preferences unchanged"),
+  })
+  controller.update(initial)
+  controller.update({ ...initial, startedGame: game })
+  assert.deepEqual(requests, [{ type: "startGame", game }])
+  writeFileSync(path, "{invalid")
+  assert.deepEqual(readPreferences(path), { startup: "menu" })
+
+  const [, from, moved, rejected, maia, local] = session([
+    { type: "activate" },
+    { type: "square", square: "e4" },
+    { type: "startGame", game: { mode: "maia", side: "black", elo: 500 } },
+    { type: "startGame", game },
+    { type: "startGame", game: { mode: "local" } },
+    { type: "quit" },
+  ], ["--graphics", "unicode"], dataDir)
+  assert.equal(from.selected, "e2")
+  assert.equal(rejected.fen, moved.fen)
+  assert.match(rejected.startError ?? "", /between 600 and 2600/)
+  assert.deepEqual(maia.setup, { phase: "prompt" })
+  assert.equal(maia.engineSide, "w")
+  assert.deepEqual(maia.startedGame, game)
+  assert.equal(local.engineSide, null)
+  assert.equal(local.setup, null)
+  assert.deepEqual(local.journal, [])
 })
 
 test("the SDK animates piece travel and respects immediate moves", () => {
@@ -255,5 +353,7 @@ test("managed engine installation waits for an explicit action", () => {
   app.press("enter")
   assert.deepEqual(requests.pop(), { type: "install" })
   app.press("escape")
+  assert.ok(app.find("Choose a game"))
+  app.press("q")
   assert.ok(stopped())
 })
