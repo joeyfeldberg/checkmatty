@@ -1,10 +1,12 @@
 import { paint, text as drawText, widthOf, wrap, type Frame, type Rect, type StyleInput } from "tui"
 import { drawAppearance, type ThemePicker } from "./appearance.ts"
 import { boardRect, drawBoard, type BoardArea, type PieceAtlas } from "./board.ts"
+import { drawGameMenu, type GameMenu, type MenuAction } from "./game-menu.ts"
 import { headline } from "./headline.ts"
 import { glyphs, materialBalance, names, parsePosition, type JournalMove, type Kind, type Position, type Side, type Snapshot, type Theme, type ThemePart } from "./model.ts"
 import type { MoveMotion } from "./motion.ts"
 import { color, ink } from "./palette.ts"
+import type { Preferences } from "./preferences.ts"
 
 function text(frame: Frame, x: number, y: number, value: string, style: StyleInput = {}, clip = frame.rect) {
   return drawText(frame, x, y, value, { fg: ink.carbon, bg: ink.paper, ...style }, clip)
@@ -13,6 +15,7 @@ function text(frame: Frame, x: number, y: number, value: string, style: StyleInp
 export type Dialog = "help" | "newGame" | "promotion" | "setup" | "appearance"
 export type HitAction = { type: "review"; ply: number } | { type: "dialog"; value: string }
   | { type: "step"; delta: number } | { type: "playback" } | { type: "help" }
+  | { type: "menu" } | { type: "gameChoice"; value: MenuAction; index: number }
   | { type: "themes" } | { type: "themePart"; part: ThemePart } | { type: "themeChoice"; index: number }
 export interface Hit {
   rect: Rect
@@ -31,6 +34,8 @@ interface View {
   replay: number | null
   playing: boolean
   dialog: Dialog | null
+  menu: GameMenu | null
+  preferences: Preferences
   notice: string
   error: string
   atlas: PieceAtlas | null
@@ -80,6 +85,10 @@ export function render(frame: Frame, view: View): Surface {
     status: matchStatus(view.snapshot, view.position, live, move, ply === view.journal.length),
   }
   const layout = arrange(frame.rect, view.snapshot.coordinates)
+  if (view.menu && !layout?.rail) {
+    drawGameMenu(frame, view.menu, view.preferences, surface.hits)
+    return surface
+  }
   if (layout) {
     const { board, rail } = layout
     surface.board = board
@@ -88,7 +97,7 @@ export function render(frame: Frame, view: View): Surface {
       state: view.snapshot,
       position: view.position,
       last: move,
-      live,
+      live: live && !view.menu,
       checked: live ? view.snapshot.check : (move?.check ?? false),
       atlas: view.atlas,
       palette: boardTheme.board,
@@ -98,7 +107,7 @@ export function render(frame: Frame, view: View): Surface {
       monochrome: view.monochrome,
     })
     captions(frame, board, edition, !!rail)
-    if (rail && view.dialog === "appearance") {
+    if (rail && (view.dialog === "appearance" || view.menu)) {
       masthead(frame, rail.x, rail.y, rail)
       rule(frame, rail.x, rail.y + 1, rail.columns, ink.carbon)
     } else if (rail) broadside(frame, rail, edition, surface.hits)
@@ -106,6 +115,10 @@ export function render(frame: Frame, view: View): Surface {
   } else {
     masthead(frame, 1, 0)
     text(frame, 1, Math.max(1, Math.floor(rows / 2)), "Resize to see the board", { fg: ink.quiet })
+  }
+  if (view.menu) {
+    drawGameMenu(frame, view.menu, view.preferences, surface.hits, surface.rail)
+    return surface
   }
   footer(frame, edition, surface.hits)
 
@@ -404,8 +417,8 @@ function footer(frame: Frame, view: Edition, hits: Hit[]) {
   const help = columns >= 32 ? "?  Help" : "?"
   const helpX = x + line.columns - widthOf(help)
   const shortcuts = view.replay !== null
-    ? [["Space", view.playing ? "Pause" : "Play"], ["[ ]", "Step"], ["Esc", "Live"], ["t", "Themes"], ["y", "FEN"], ["p", "PGN"]]
-    : [["↵", "Select"], ["[ ]", "Review"], ["t", "Themes"], ["u", "Undo"], ["f", "Flip"], ["n", "New game"]]
+    ? [["Space", view.playing ? "Pause" : "Play"], ["[ ]", "Step"], ["Esc", "Live"], ["m", "Menu"], ["t", "Themes"], ["y", "FEN"], ["p", "PGN"]]
+    : [["↵", "Select"], ["[ ]", "Review"], ["m", "Menu"], ["t", "Themes"], ["u", "Undo"], ["f", "Flip"], ["n", "New game"]]
   let offset = x
   for (const [key, action] of shortcuts) {
     if (offset + widthOf(key + " " + action) >= helpX - 1) break
@@ -416,6 +429,8 @@ function footer(frame: Frame, view: Edition, hits: Hit[]) {
       hits.push({ rect: { x: start, y, columns: widthOf(key + " " + action), rows: 1 }, action: { type: "playback" } })
     } else if (key === "t") {
       hits.push({ rect: { x: start, y, columns: widthOf(key + " " + action), rows: 1 }, action: { type: "themes" } })
+    } else if (key === "m") {
+      hits.push({ rect: { x: start, y, columns: widthOf(key + " " + action), rows: 1 }, action: { type: "menu" } })
     }
   }
   text(frame, helpX, y, help, { fg: ink.red, bold: true }, line)
@@ -459,6 +474,7 @@ function drawDialog(frame: Frame, view: View, hits: Hit[]) {
       ["u  /  n", "Undo / new game"],
       ["f  /  c", "Flip / toggle coordinates"],
       ["t", "Choose board and piece themes"],
+      ["m", "Open the main menu"],
       ["Esc  q", "Close / quit"],
     ]
     let line = 3
@@ -499,7 +515,7 @@ function drawDialog(frame: Frame, view: View, hits: Hit[]) {
     } else {
       button(body.x, height - 3, setup.phase === "failed" ? " Enter  Retry " : " Enter  Install ", "install", true)
     }
-    button(body.x, height - 2, " Esc  Quit ", "quit")
+    button(body.x, height - 2, " Esc  Main menu ", "menu")
   }
 }
 

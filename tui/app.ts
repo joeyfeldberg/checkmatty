@@ -1,8 +1,10 @@
 import { type AppOptions, type Frame, type Key, type Mouse, type Rect } from "tui"
 import type { ThemePicker } from "./appearance.ts"
 import { loadAtlas, type PieceAtlas } from "./board.ts"
-import { pgn, squareAt, type Direction, type JournalMove, type Promotion, type Request, type Snapshot, type Theme, type ThemePart } from "./model.ts"
+import { menuRows, type GameMenu, type MenuAction } from "./game-menu.ts"
+import { pgn, squareAt, type Direction, type GameChoice, type JournalMove, type Promotion, type Request, type SavedGame, type Snapshot, type Theme, type ThemePart } from "./model.ts"
 import { motionAt, moveCue, type MoveCue } from "./motion.ts"
+import type { Preferences } from "./preferences.ts"
 import { displayedPosition, render, type Dialog, type HitAction, type Surface } from "./view.ts"
 
 const directions = new Map<string, Direction>([
@@ -14,8 +16,17 @@ const promotions = new Map<string, Promotion>([
 ])
 const replayInterval = 640
 
+interface StartupOptions {
+  preferences: Preferences
+  showMenu: boolean
+  autoStart?: SavedGame
+  configuredEngine?: boolean
+  save: (preferences: Preferences) => void
+}
+
 export function createChessApp(
   send: (request: Request) => void, quit: () => void, monochrome = false, orcaImages = false,
+  startup?: StartupOptions,
 ) {
   let snapshot: Snapshot | null = null
   let journal: JournalMove[] = []
@@ -33,8 +44,116 @@ export function createChessApp(
   let playing = false
   let playAt: number | null = null
   let frameSize = ""
+  let preferences: Preferences = startup?.preferences ?? { startup: "menu" }
+  let autoStart = startup?.autoStart
+  let hasGame = !startup?.showMenu && !autoStart
+  let menu = startup?.showMenu ? newMenu() : null
+  let rememberPendingGame = false
 
-  const dialog = (): Dialog | null => snapshot?.setup ? "setup" : snapshot?.promotion ? "promotion" : localDialog
+  const dialog = (): Dialog | null => menu ? null : snapshot?.setup ? "setup" : snapshot?.promotion ? "promotion" : localDialog
+
+  function newMenu(): GameMenu {
+    const previous = preferences.lastGame
+    return {
+      page: "main", focus: !hasGame && previous?.mode === "maia" ? 1 : 0,
+      maia: previous?.mode === "maia" ? previous : { mode: "maia", side: "white", elo: 1500 },
+      canResume: hasGame, configured: startup?.configuredEngine ?? false,
+      pending: false, message: "",
+    }
+  }
+
+  function openMenu() {
+    menu = newMenu()
+    localDialog = null
+    pause()
+  }
+
+  function save(next: Preferences) {
+    try {
+      startup?.save(next)
+      preferences = next
+    } catch {
+      const message = "Could not save startup preferences."
+      if (menu) menu.message = message
+      else notice = message
+    }
+  }
+
+  function startGame(game: GameChoice, remember: boolean) {
+    if (!menu || menu.pending || error || !snapshot) return
+    menu.pending = true
+    rememberPendingGame = remember
+    issue({ type: "startGame", game })
+  }
+
+  function chooseGame(choice: GameChoice) {
+    if (!menu) return
+    if (hasGame && journal.length) {
+      menu.page = "confirm"
+      menu.focus = 0
+      menu.choice = choice
+    } else startGame(choice, true)
+  }
+
+  function menuAction(action: MenuAction) {
+    if (!menu || menu.pending) return true
+    menu.message = ""
+    switch (action) {
+      case "resume":
+        menu = null
+        break
+      case "local":
+      case "configured":
+        chooseGame({ mode: action })
+        break
+      case "maia":
+        menu.page = "maia"
+        menu.focus = 0
+        break
+      case "startup":
+        save({ ...preferences, startup: preferences.startup === "menu" ? "last" : "menu" })
+        break
+      case "side":
+        menu.maia = { ...menu.maia, side: menu.maia.side === "white" ? "black" : "white" }
+        break
+      case "eloDown":
+      case "eloUp":
+        menu.maia = { ...menu.maia, elo: Math.max(600, Math.min(2600, menu.maia.elo + (action === "eloUp" ? 100 : -100))) }
+        break
+      case "play":
+        chooseGame(menu.maia)
+        break
+      case "confirm":
+        if (menu.choice) startGame(menu.choice, true)
+        break
+      case "back":
+        if (menu.page === "main") {
+          if (hasGame) menu = null
+        } else {
+          menu.page = "main"
+          menu.focus = 0
+        }
+        break
+    }
+    return true
+  }
+
+  function menuKey(input: string, alone: boolean) {
+    if (!menu || menu.pending || error) return false
+    if (input === "escape" || input === "m") return menuAction("back")
+    const items = menuRows(menu, preferences)
+    if (["up", "down", "j", "k", "tab"].includes(input)) {
+      const delta = input === "up" || input === "k" ? -1 : 1
+      menu.focus = (menu.focus + delta + items.length) % items.length
+      return true
+    }
+    const { action } = items[menu.focus]
+    if (input === "left" || input === "right") {
+      if (action === "eloUp") return menuAction(input === "left" ? "eloDown" : "eloUp")
+      if (action === "side" || action === "startup") return menuAction(action)
+    }
+    return alone && (input === "enter" || input === " ") && menuAction(action)
+  }
 
   function beginCue(move?: JournalMove, before?: string, forward = true) {
     cue = snapshot?.animate && !monochrome && move && before ? moveCue(move, before, forward) : null
@@ -64,6 +183,28 @@ export function createChessApp(
         else beginCue()
       }
       notice = ""
+    }
+    if (next.startedGame) {
+      menu = null
+      hasGame = true
+      replay = null
+      pause()
+      beginCue()
+      if (rememberPendingGame && next.startedGame.mode !== "configured") {
+        save({ ...preferences, lastGame: next.startedGame })
+      }
+      rememberPendingGame = false
+    }
+    if (next.startError && menu) {
+      menu.pending = false
+      menu.message = next.startError
+      rememberPendingGame = false
+    }
+    if (autoStart) {
+      const game = autoStart
+      autoStart = undefined
+      openMenu()
+      startGame(game, false)
     }
   }
 
@@ -143,6 +284,8 @@ export function createChessApp(
       quit()
     } else if (action === "install") {
       if (snapshot?.setup?.phase !== "installing") issue({ type: "install" })
+    } else if (action === "menu") {
+      openMenu()
     } else if (action === "confirm") {
       localDialog = null
       issue({ type: "newGame" })
@@ -165,6 +308,11 @@ export function createChessApp(
     if (action.type === "step") step(action.delta)
     if (action.type === "help") localDialog = "help"
     if (action.type === "themes") openThemes()
+    if (action.type === "menu") openMenu()
+    if (action.type === "gameChoice" && menu) {
+      menu.focus = action.index
+      return menuAction(action.value)
+    }
     if (action.type === "themePart") focusPart(action.part)
     if (action.type === "themeChoice") chooseTheme(action.index)
     if (action.type === "dialog") return dialogAction(action.value)
@@ -175,7 +323,8 @@ export function createChessApp(
     if (!snapshot) return false
     const openDialog = dialog()
     if (event.action === "press" && event.button === "right") {
-      if (openDialog === "setup") return dialogAction("quit")
+      if (menu) return menuAction("back")
+      if (openDialog === "setup") return dialogAction("menu")
       if (openDialog) return dialogAction("close")
       if (replay !== null) {
         pause()
@@ -184,7 +333,7 @@ export function createChessApp(
       else issue({ type: "cancel" })
       return true
     }
-    if (!openDialog && surface.rail && contains(surface.rail, event)
+    if (!openDialog && !menu && surface.rail && contains(surface.rail, event)
       && (event.action === "scroll-up" || event.action === "scroll-down")) {
       step(event.action === "scroll-up" ? -1 : 1)
       return true
@@ -193,7 +342,7 @@ export function createChessApp(
     if (!timelineDrag && (event.action !== "press" || event.button !== "left")) return false
     const target = surface.hits.find(({ rect }) => contains(rect, event))
     if (target && (!timelineDrag || target.action.type === "review")) return hit(target.action)
-    if (timelineDrag || openDialog || replay !== null || !surface.board) return false
+    if (timelineDrag || openDialog || menu || replay !== null || !surface.board) return false
     const { x, y, tileWidth, tileHeight } = surface.board
     const col = Math.floor((event.x - x) / tileWidth)
     const row = Math.floor((event.y - y) / tileHeight)
@@ -217,8 +366,9 @@ export function createChessApp(
       quit()
       return true
     }
+    if (menu) return menuKey(input, key.alone)
     if (openDialog === "setup") {
-      if (input === "escape") return dialogAction("quit")
+      if (input === "escape" || input === "m") return dialogAction("menu")
       return key.alone && ["enter", " ", "i", "r"].includes(input) && dialogAction("install")
     }
     if (openDialog === "help") {
@@ -241,6 +391,7 @@ export function createChessApp(
       return true
     }
     if (!snapshot) return false
+    if (input === "m") return dialogAction("menu")
     if (input === "t") {
       openThemes()
       return true
@@ -312,13 +463,13 @@ export function createChessApp(
       if (orcaImages) frame.graphics = true
       const openDialog = dialog()
       const size = `${frame.rect.columns}×${frame.rect.rows}`
-      if (openDialog || (frameSize && frameSize !== size)) {
+      if (openDialog || menu || (frameSize && frameSize !== size)) {
         pause()
         beginCue()
         selection = null
       }
       frameSize = size
-      if (!openDialog) tickPlayback(frame)
+      if (!openDialog && !menu) tickPlayback(frame)
       const motion = cue ? motionAt(cue, frame.time - (cueStart ??= frame.time)) : null
       if (motion) frame.animate()
       else cue = null
@@ -331,7 +482,7 @@ export function createChessApp(
         snapshot,
         position: displayedPosition(snapshot, journal, replay),
         atlas: snapshot ? atlases.get(snapshot.appearance.pieces) ?? null : null,
-        themes, themePicker,
+        themes, themePicker, menu, preferences,
         journal, replay, playing, dialog: openDialog, notice, error, monochrome, motion, selectionTime,
       })
     },
@@ -342,6 +493,10 @@ export function createChessApp(
     update,
     fail(message: string) {
       error = message
+      if (menu) {
+        menu.pending = false
+        menu.message = message
+      }
       localDialog = null
       if (snapshot) snapshot = { ...snapshot, setup: null, promotion: null }
     },
