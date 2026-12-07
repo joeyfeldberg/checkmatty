@@ -1,5 +1,6 @@
 use std::str::FromStr;
 
+use crate::themes::ThemeId;
 use clap::{Parser, ValueEnum};
 
 #[derive(Debug, Clone, Parser)]
@@ -12,6 +13,14 @@ pub struct Cli {
     /// Select the board renderer. Auto prefers terminal graphics and falls back safely.
     #[arg(long, value_enum, default_value_t = GraphicsMode::Auto)]
     pub graphics: GraphicsMode,
+
+    /// Starting board theme for the SDK frontend.
+    #[arg(long, value_enum, requires = "stdio")]
+    pub(crate) board_theme: Option<ThemeId>,
+
+    /// Starting piece set for the SDK frontend.
+    #[arg(long, value_enum, requires = "stdio")]
+    pub(crate) piece_theme: Option<ThemeId>,
 
     /// Disable visual move transitions.
     #[arg(long)]

@@ -1272,6 +1272,27 @@ fn draw_square_outline(
     );
 }
 
+pub(crate) const PRESS_TILE_SIZE: u32 = 192;
+
+/// Straight-alpha RGBA tiles for the SDK frontend, white first, then black.
+pub(crate) fn press_piece_atlas(theme: crate::themes::ThemeId) -> Vec<u8> {
+    const KINDS: [PieceKind; 6] = [
+        PieceKind::Pawn,
+        PieceKind::Knight,
+        PieceKind::Bishop,
+        PieceKind::Rook,
+        PieceKind::Queen,
+        PieceKind::King,
+    ];
+    let mut atlas = Vec::with_capacity(12 * (PRESS_TILE_SIZE * PRESS_TILE_SIZE * 4) as usize);
+    for side in [Side::White, Side::Black] {
+        for kind in KINDS {
+            atlas.extend(theme.paint(kind, side, PRESS_TILE_SIZE));
+        }
+    }
+    atlas
+}
+
 fn draw_piece(
     pixmap: &mut Pixmap,
     x: f32,

@@ -1,0 +1,66 @@
+use clap::ValueEnum;
+use serde::{Deserialize, Serialize};
+
+use crate::{
+    press_pieces::press_piece_rgba,
+    render::{PieceKind, Side},
+};
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, ValueEnum, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum ThemeId {
+    #[default]
+    ArtDeco,
+}
+
+#[derive(Clone, Copy, Serialize)]
+pub(super) struct BoardPalette {
+    pub light: u32,
+    pub dark: u32,
+    pub selected: [u32; 2],
+    pub check: [u32; 2],
+    pub accent: u32,
+    pub frame: u32,
+}
+
+#[derive(Clone, Copy, Default, Serialize)]
+pub(crate) struct Appearance {
+    pub board: ThemeId,
+    pub pieces: ThemeId,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct Theme {
+    id: ThemeId,
+    name: &'static str,
+    board: BoardPalette,
+    piece_colors: [u32; 2],
+    #[serde(skip)]
+    paint: fn(PieceKind, Side, u32) -> Vec<u8>,
+}
+
+pub(super) const THEMES: &[Theme] = &[Theme {
+    id: ThemeId::ArtDeco,
+    name: "Art Deco",
+    board: BoardPalette {
+        light: 0xe4d7b9,
+        dark: 0xad9778,
+        selected: [0xe9c9a9, 0xcba47e],
+        check: [0xe6ad9a, 0xce8a75],
+        accent: 0xa63125,
+        frame: 0xccc0a7,
+    },
+    piece_colors: [0xc79053, 0x2a4a56],
+    paint: press_piece_rgba,
+}];
+
+impl ThemeId {
+    pub(super) fn paint(self, kind: PieceKind, side: Side, size: u32) -> Vec<u8> {
+        let theme = THEMES
+            .iter()
+            .find(|theme| theme.id == self)
+            .expect("every theme identifier has an entry");
+        (theme.paint)(kind, side, size)
+    }
+}
