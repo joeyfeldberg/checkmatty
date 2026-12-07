@@ -422,6 +422,16 @@ fn engine_failure_stays_visible_and_blocks_further_moves() {
 }
 
 #[test]
+fn engine_startup_preserves_the_humans_active_selection_message() {
+    let mut app = App::vs_engine(Color::White);
+    app.dispatch(Command::ActivateSquare(Square::E2));
+    app.set_engine_status("Your move");
+
+    assert_eq!(app.selected(), Some(Square::E2));
+    assert_eq!(app.message(), "2 legal moves from e2");
+}
+
+#[test]
 fn cancel_does_not_claim_the_human_can_move_during_engine_thinking() {
     let mut app = App::vs_engine(Color::White);
     app.set_engine_name("Maia-3");

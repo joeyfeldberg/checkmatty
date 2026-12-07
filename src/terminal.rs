@@ -781,15 +781,7 @@ where
 ///
 /// Returns an error if the terminal cannot be initialized or the application fails.
 pub fn run(cli: Cli) -> Result<()> {
-    let mut engine_config = engine_config_from_cli(&cli)?;
-    let managed_maia_requested = cli
-        .engine
-        .as_deref()
-        .is_some_and(|engine| engine.eq_ignore_ascii_case("maia"));
-    let human_color = match cli.human_color {
-        HumanColor::White => ChessColor::White,
-        HumanColor::Black => ChessColor::Black,
-    };
+    let engine_config = engine_config_from_cli(&cli)?;
     let graphics_mode = cli.graphics;
     let animations_enabled = !cli.no_animation;
     let options = RuntimeOptions {
@@ -803,15 +795,55 @@ pub fn run(cli: Cli) -> Result<()> {
     with_runtime(graphics_mode, options, move |runtime| {
         let picker = runtime.graphics().picker().cloned();
         let graphics_label = graphics_label(runtime.graphics().kind());
-        let mut managed_maia = managed_maia_requested.then(|| {
-            ManagedMaiaBootstrap::new(
-                engine_config
-                    .take()
-                    .expect("the Maia preset always produces an engine configuration"),
-            )
-        });
-        let mut app = if engine_config.is_some() || managed_maia.is_some() {
-            App::vs_engine(human_color)
+        let mut game = GameSession::with_config(&cli, engine_config)?;
+        let mut ui_state = UiState::with_animation(picker, animations_enabled);
+        runtime.draw(|frame| ui::render(frame, &game.app, &mut ui_state, graphics_label))?;
+        runtime.run_loop(|runtime, event| {
+            let (command, mut redraw) = match event {
+                RuntimeEvent::Key(key) => (command_for_key(&game.app, key), false),
+                RuntimeEvent::Mouse(mouse) => {
+                    (command_for_mouse(&game.app, &ui_state, mouse), false)
+                }
+                RuntimeEvent::Resize { .. } => (None, true),
+                RuntimeEvent::Tick => (None, ui_state.poll()),
+            };
+            let (control, changed) = game.advance(command);
+            redraw |= changed;
+            if redraw {
+                runtime.draw(|frame| {
+                    ui::render(frame, &game.app, &mut ui_state, graphics_label);
+                })?;
+            }
+            Ok(control)
+        })
+    })
+}
+
+/// Shared lifecycle for local games, engine search, and managed engine setup.
+pub(crate) struct GameSession {
+    pub app: App,
+    engine: Option<EngineSession>,
+    managed_maia: Option<ManagedMaiaBootstrap>,
+}
+
+impl GameSession {
+    fn with_config(cli: &Cli, mut config: Option<EngineConfig>) -> Result<Self> {
+        let mut managed_maia = cli
+            .engine
+            .as_deref()
+            .is_some_and(|engine| engine.eq_ignore_ascii_case("maia"))
+            .then(|| {
+                ManagedMaiaBootstrap::new(
+                    config
+                        .take()
+                        .expect("the Maia preset always produces an engine configuration"),
+                )
+            });
+        let mut app = if cli.engine.is_some() {
+            App::vs_engine(match cli.human_color {
+                HumanColor::White => ChessColor::White,
+                HumanColor::Black => ChessColor::Black,
+            })
         } else {
             App::new()
         };
@@ -820,56 +852,51 @@ pub fn run(cli: Cli) -> Result<()> {
                 .prepare(&mut app)
                 .and_then(|config| spawn_managed_engine(config, &mut app))
         } else {
-            engine_config
+            config
                 .map(|config| EngineSession::spawn(config, &mut app))
                 .transpose()
                 .wrap_err("failed to start the UCI engine supervisor")?
         };
-        let mut ui_state = UiState::with_animation(picker, animations_enabled);
-
         if let Some(engine) = &mut engine {
             engine.schedule_if_needed(&mut app);
         }
-
-        runtime.draw(|frame| ui::render(frame, &app, &mut ui_state, graphics_label))?;
-        runtime.run_loop(|runtime, event| {
-            let revision_before = app.position_revision();
-            let (control, mut redraw, action) = handle_event(&mut app, &mut ui_state, event);
-            if control == LoopControl::Exit {
-                return Ok(control);
-            }
-
-            if action == RuntimeAction::InstallEngine
-                && let Some(bootstrap) = &mut managed_maia
-            {
-                redraw |= bootstrap.start_install(&mut app);
-            }
-            if let Some(bootstrap) = &mut managed_maia {
-                let update = bootstrap.poll(&mut app);
-                redraw |= update.redraw;
-                if let Some(config) = update.engine_config {
-                    engine = spawn_managed_engine(config, &mut app);
-                    redraw = true;
-                    if let Some(engine) = &mut engine {
-                        engine.schedule_if_needed(&mut app);
-                    }
-                }
-            }
-            if let Some(engine) = &mut engine {
-                if app.position_revision() != revision_before {
-                    let reset_position = app.game().history().is_empty();
-                    redraw |= engine.position_changed(&mut app, reset_position);
-                }
-                redraw |= engine.poll(&mut app);
-            }
-            if redraw {
-                runtime.draw(|frame| {
-                    ui::render(frame, &app, &mut ui_state, graphics_label);
-                })?;
-            }
-            Ok(control)
+        Ok(Self {
+            app,
+            engine,
+            managed_maia,
         })
-    })
+    }
+
+    pub(crate) fn advance(&mut self, command: Option<Command>) -> (LoopControl, bool) {
+        let revision_before = self.app.position_revision();
+        let mut redraw = command.is_some();
+        let result = command.map(|command| self.app.dispatch(command));
+        if result == Some(CommandResult::Quit) {
+            return (LoopControl::Exit, false);
+        }
+        if let Some(bootstrap) = &mut self.managed_maia {
+            if result == Some(CommandResult::InstallEngineRequested) {
+                redraw |= bootstrap.start_install(&mut self.app);
+            }
+            let update = bootstrap.poll(&mut self.app);
+            redraw |= update.redraw;
+            if let Some(config) = update.engine_config {
+                self.engine = spawn_managed_engine(config, &mut self.app);
+                redraw = true;
+                if let Some(engine) = &mut self.engine {
+                    engine.schedule_if_needed(&mut self.app);
+                }
+            }
+        }
+        if let Some(engine) = &mut self.engine {
+            if self.app.position_revision() != revision_before {
+                let reset_position = self.app.game().history().is_empty();
+                redraw |= engine.position_changed(&mut self.app, reset_position);
+            }
+            redraw |= engine.poll(&mut self.app);
+        }
+        (LoopControl::Continue, redraw)
+    }
 }
 
 struct ManagedMaiaBootstrap {
@@ -1336,39 +1363,6 @@ fn graphics_label(kind: GraphicsKind) -> &'static str {
         GraphicsKind::Iterm2 => "iterm2 graphics",
         GraphicsKind::Halfblocks => "truecolor halfblocks",
         GraphicsKind::Unicode => "unicode cells",
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum RuntimeAction {
-    None,
-    InstallEngine,
-}
-
-fn handle_event(
-    app: &mut App,
-    ui: &mut UiState,
-    event: RuntimeEvent,
-) -> (LoopControl, bool, RuntimeAction) {
-    let command = match event {
-        RuntimeEvent::Key(key) => command_for_key(app, key),
-        RuntimeEvent::Mouse(mouse) => command_for_mouse(app, ui, mouse),
-        RuntimeEvent::Resize { .. } => {
-            return (LoopControl::Continue, true, RuntimeAction::None);
-        }
-        RuntimeEvent::Tick => {
-            return (LoopControl::Continue, ui.poll(), RuntimeAction::None);
-        }
-    };
-    let Some(command) = command else {
-        return (LoopControl::Continue, false, RuntimeAction::None);
-    };
-    match app.dispatch(command) {
-        CommandResult::Continue => (LoopControl::Continue, true, RuntimeAction::None),
-        CommandResult::InstallEngineRequested => {
-            (LoopControl::Continue, true, RuntimeAction::InstallEngine)
-        }
-        CommandResult::Quit => (LoopControl::Exit, false, RuntimeAction::None),
     }
 }
 
@@ -2046,10 +2040,8 @@ fi
         );
         assert_eq!(command_for_key(&app, press(KeyCode::Left)), None);
 
-        let mut ui = UiState::new(None);
-        let (_, _, action) =
-            handle_event(&mut app, &mut ui, RuntimeEvent::Key(press(KeyCode::Enter)));
-        assert_eq!(action, RuntimeAction::InstallEngine);
+        let command = command_for_key(&app, press(KeyCode::Enter)).unwrap();
+        assert_eq!(app.dispatch(command), CommandResult::InstallEngineRequested);
     }
 
     #[test]
