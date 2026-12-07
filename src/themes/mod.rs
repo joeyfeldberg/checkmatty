@@ -1,6 +1,7 @@
 mod afterimage;
 mod alpine;
 mod blueprint;
+mod club;
 mod kiln;
 mod nocturne;
 
@@ -22,6 +23,7 @@ pub(crate) enum ThemeId {
     Afterimage,
     Alpine,
     Blueprint,
+    Club,
 }
 
 #[derive(Clone, Copy, Serialize)]
@@ -100,6 +102,13 @@ pub(super) const THEMES: &[Theme] = &[
         board: blueprint::BOARD,
         piece_colors: [0xc5e8ec, 0x504b6a],
         paint: blueprint::piece_rgba,
+    },
+    Theme {
+        id: ThemeId::Club,
+        name: "Club",
+        board: club::BOARD,
+        piece_colors: club::PIECE_COLORS,
+        paint: club::piece_rgba,
     },
 ];
 

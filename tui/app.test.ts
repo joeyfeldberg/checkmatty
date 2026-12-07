@@ -283,14 +283,15 @@ test("portable pieces use continuous shaded silhouettes when the board has enoug
 })
 
 test("board and piece themes can be mixed with independent settings and controls", () => {
-  const [starting, board, pieces] = session([
+  const [starting, board, pieces, club] = session([
     { type: "appearance", board: "nocturne" },
     { type: "appearance", pieces: "blueprint" },
+    { type: "appearance", board: "club", pieces: "club" },
     { type: "quit" },
   ])
   const [cli] = session([{ type: "quit" }], ["--board-theme", "kiln", "--piece-theme", "alpine"])
   assert.deepEqual(starting.themes?.map(({ id }) => id), [
-    "art-deco", "nocturne", "kiln", "afterimage", "alpine", "blueprint",
+    "art-deco", "nocturne", "kiln", "afterimage", "alpine", "blueprint", "club",
   ])
   assert.deepEqual(board.appearance, { board: "nocturne", pieces: "art-deco" })
   assert.equal(board.pieceAtlas, undefined)
@@ -299,6 +300,9 @@ test("board and piece themes can be mixed with independent settings and controls
   assert.notEqual(pieces.pieceAtlas.data, starting.pieceAtlas?.data)
   assert.equal(pieces.fen, starting.fen)
   assert.equal(pieces.revision, starting.revision)
+  assert.deepEqual(club.appearance, { board: "club", pieces: "club" })
+  assert.ok(club.pieceAtlas)
+  assert.notEqual(club.pieceAtlas.data, pieces.pieceAtlas.data)
   assert.deepEqual(cli.appearance, { board: "kiln", pieces: "alpine" })
 
   const { app, controller, requests } = open(starting, 80, 24, true)
