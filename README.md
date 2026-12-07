@@ -24,11 +24,15 @@ internet connection. Choose **Launch last mode** to skip the menu on startup.
 | --- | --- |
 | Click or arrows + `Enter` | Select a piece or destination |
 | `m` / `Esc` | Open the main menu / resume |
-| `t` | Switch board and piece themes independently |
+| `t` | Mix board, piece, and interface themes |
 | Click a move or press `[` / `]` | Review the game |
 | `u` | Undo |
 | `?` | Show all controls |
 | `q` | Quit |
+
+Choose **Club** in the Board and Pieces tabs for a classic green board and
+traditional pixel pieces. The Interface tab changes the menus and scoresheet
+and saves your choice for next time.
 
 Kitty, Ghostty, and Orca with **Inline Images** enabled can display the
 full-resolution pieces. Use `npm start -- --help` for launch options, or

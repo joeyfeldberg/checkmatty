@@ -1,9 +1,10 @@
 import { type AppOptions, type Frame, type Key, type Mouse, type Rect } from "tui"
-import type { ThemePicker } from "./appearance.ts"
+import { appearanceParts, type AppearancePart, type ThemePicker } from "./appearance.ts"
 import { loadAtlas, type PieceAtlas } from "./board.ts"
 import { menuRows, type GameMenu, type MenuAction } from "./game-menu.ts"
-import { pgn, squareAt, type Direction, type GameChoice, type JournalMove, type Promotion, type Request, type SavedGame, type Snapshot, type Theme, type ThemePart } from "./model.ts"
+import { pgn, squareAt, type Direction, type GameChoice, type JournalMove, type Promotion, type Request, type SavedGame, type Snapshot, type Theme } from "./model.ts"
 import { motionAt, moveCue, type MoveCue } from "./motion.ts"
+import { interfaceThemes } from "./palette.ts"
 import type { Preferences } from "./preferences.ts"
 import { displayedPosition, render, type Dialog, type HitAction, type Surface } from "./view.ts"
 
@@ -50,7 +51,11 @@ export function createChessApp(
   let menu = startup?.showMenu ? newMenu() : null
   let rememberPendingGame = false
 
-  const dialog = (): Dialog | null => menu ? null : snapshot?.setup ? "setup" : snapshot?.promotion ? "promotion" : localDialog
+  const currentInterface = () => preferences.interfaceTheme ?? interfaceThemes[0].id
+  const dialog = (): Dialog | null => {
+    if (localDialog === "appearance") return localDialog
+    return menu ? null : snapshot?.setup ? "setup" : snapshot?.promotion ? "promotion" : localDialog
+  }
 
   function newMenu(): GameMenu {
     const previous = preferences.lastGame
@@ -73,7 +78,7 @@ export function createChessApp(
       startup?.save(next)
       preferences = next
     } catch {
-      const message = "Could not save startup preferences."
+      const message = "Could not save preferences."
       if (menu) menu.message = message
       else notice = message
     }
@@ -113,6 +118,9 @@ export function createChessApp(
       case "startup":
         save({ ...preferences, startup: preferences.startup === "menu" ? "last" : "menu" })
         break
+      case "themes":
+        openThemes()
+        break
       case "side":
         menu.maia = { ...menu.maia, side: menu.maia.side === "white" ? "black" : "white" }
         break
@@ -141,6 +149,7 @@ export function createChessApp(
   function menuKey(input: string, alone: boolean) {
     if (!menu || menu.pending || error) return false
     if (input === "escape" || input === "m") return menuAction("back")
+    if (input === "t" && menu.page === "main") return menuAction("themes")
     const items = menuRows(menu, preferences)
     if (["up", "down", "j", "k", "tab"].includes(input)) {
       const delta = input === "up" || input === "k" ? -1 : 1
@@ -170,7 +179,7 @@ export function createChessApp(
       const atlas = loadAtlas(next.pieceAtlas)
       if (atlas) atlases.set(next.appearance.pieces, atlas)
     }
-    if (next.setup || next.promotion) localDialog = null
+    if (!menu && (next.setup || next.promotion)) localDialog = null
     if (next.journal) {
       const previousLength = journal.length
       journal = next.journal
@@ -262,8 +271,10 @@ export function createChessApp(
     if (!error) send(request)
   }
 
-  function focusPart(part: ThemePart) {
-    themePicker = { part, index: Math.max(0, themes.findIndex((theme) => theme.id === snapshot?.appearance[part])) }
+  function focusPart(part: AppearancePart) {
+    const choices = part === "interface" ? interfaceThemes : themes
+    const selected = part === "interface" ? currentInterface() : snapshot?.appearance[part]
+    themePicker = { part, index: Math.max(0, choices.findIndex((theme) => theme.id === selected)) }
   }
 
   function openThemes() {
@@ -273,6 +284,13 @@ export function createChessApp(
   }
 
   function chooseTheme(index: number) {
+    if (themePicker.part === "interface") {
+      const theme = interfaceThemes[index]
+      if (!theme) return
+      themePicker.index = index
+      if (theme.id !== currentInterface()) save({ ...preferences, interfaceTheme: theme.id })
+      return
+    }
     const theme = themes[index]
     if (!theme) return
     themePicker.index = index
@@ -323,7 +341,7 @@ export function createChessApp(
     if (!snapshot) return false
     const openDialog = dialog()
     if (event.action === "press" && event.button === "right") {
-      if (menu) return menuAction("back")
+      if (menu && !openDialog) return menuAction("back")
       if (openDialog === "setup") return dialogAction("menu")
       if (openDialog) return dialogAction("close")
       if (replay !== null) {
@@ -366,7 +384,7 @@ export function createChessApp(
       quit()
       return true
     }
-    if (menu) return menuKey(input, key.alone)
+    if (menu && !openDialog) return menuKey(input, key.alone)
     if (openDialog === "setup") {
       if (input === "escape" || input === "m") return dialogAction("menu")
       return key.alone && ["enter", " ", "i", "r"].includes(input) && dialogAction("install")
@@ -381,11 +399,13 @@ export function createChessApp(
     if (openDialog === "appearance") {
       if (input === "escape" || input === "t") return dialogAction("close")
       if (input === "left" || input === "right" || input === "tab") {
-        const part = input === "left" || input === "tab" && themePicker.part === "pieces" ? "board" : "pieces"
-        focusPart(part)
+        const delta = input === "left" || input === "tab" && key.shift ? -1 : 1
+        const next = (appearanceParts.indexOf(themePicker.part) + delta + appearanceParts.length) % appearanceParts.length
+        focusPart(appearanceParts[next])
       } else if (input === "up" || input === "down" || input === "j" || input === "k") {
         const delta = input === "up" || input === "k" ? -1 : 1
-        themePicker.index = (themePicker.index + delta + themes.length) % themes.length
+        const count = themePicker.part === "interface" ? interfaceThemes.length : themes.length
+        themePicker.index = (themePicker.index + delta + count) % count
       } else if (input === "enter" || input === " ") chooseTheme(themePicker.index)
       else return false
       return true
@@ -483,6 +503,7 @@ export function createChessApp(
         position: displayedPosition(snapshot, journal, replay),
         atlas: snapshot ? atlases.get(snapshot.appearance.pieces) ?? null : null,
         themes, themePicker, menu, preferences,
+        interfaceTheme: currentInterface(),
         journal, replay, playing, dialog: openDialog, notice, error, monochrome, motion, selectionTime,
       })
     },

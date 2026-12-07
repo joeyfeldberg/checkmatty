@@ -1,10 +1,10 @@
 import { paint, text, widthOf, type Frame, type Rect, type StyleInput } from "tui"
 import type { GameChoice, SavedGame } from "./model.ts"
-import { ink } from "./palette.ts"
+import type { InterfaceInk } from "./palette.ts"
 import type { Preferences } from "./preferences.ts"
 import type { Hit } from "./view.ts"
 
-export type MenuAction = "resume" | "local" | "maia" | "configured" | "startup"
+export type MenuAction = "resume" | "local" | "maia" | "configured" | "startup" | "themes"
   | "side" | "eloDown" | "eloUp" | "play" | "confirm" | "back"
 
 export interface GameMenu {
@@ -54,10 +54,13 @@ export function menuRows(menu: GameMenu, preferences: Preferences): MenuRow[] {
     action: "startup", label: preferences.startup === "menu" ? "Launch to main menu" : "Launch last mode",
     detail: preferences.lastGame ? `Last played · ${gameLabel(preferences.lastGame)}` : "Choose what opens at launch",
   })
+  rows.push({ action: "themes", label: "Appearance", detail: "Board, pieces, and interface" })
   return rows
 }
 
-export function drawGameMenu(frame: Frame, menu: GameMenu, preferences: Preferences, hits: Hit[], rail?: Rect) {
+export function drawGameMenu(
+  frame: Frame, menu: GameMenu, preferences: Preferences, hits: Hit[], rail: Rect | undefined, ink: InterfaceInk,
+) {
   const { columns, rows } = frame.rect
   const width = rail ? Math.min(46, rail.columns) : Math.min(46, Math.max(0, columns - 4))
   const items = menuRows(menu, preferences)

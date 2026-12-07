@@ -2,10 +2,12 @@ import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node
 import { homedir } from "node:os"
 import { dirname, join } from "node:path"
 import type { SavedGame } from "./model.ts"
+import { interfaceThemes, type InterfaceThemeId } from "./palette.ts"
 
 export interface Preferences {
   startup: "menu" | "last"
   lastGame?: SavedGame
+  interfaceTheme?: InterfaceThemeId
 }
 
 // Keep the existing file so the app rename preserves startup preferences.
@@ -30,7 +32,8 @@ export function readPreferences(path: string): Preferences {
       || game?.mode === "maia" && (game.side === "white" || game.side === "black")
         && Number.isInteger(game.elo) && game.elo >= 600 && game.elo <= 2600
       ? game : undefined
-    return { startup: value?.startup === "last" ? "last" : "menu", lastGame }
+    const interfaceTheme = interfaceThemes.find((theme) => theme.id === value?.interfaceTheme)?.id
+    return { startup: value?.startup === "last" ? "last" : "menu", lastGame, ...(interfaceTheme && { interfaceTheme }) }
   } catch {
     return { startup: "menu" }
   }

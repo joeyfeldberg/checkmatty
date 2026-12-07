@@ -2,7 +2,7 @@ import { inflateSync } from "node:zlib"
 import { createImage, drawImage, paint, setCell, text, type Frame, type Image, type Rect } from "tui"
 import { files, glyphs, squareAt, squareCoords, type BoardPalette, type Piece, type Position, type Snapshot } from "./model.ts"
 import { routeAt, unit, type MoveMotion } from "./motion.ts"
-import { color, hex, ink, legibleInk, mixInk } from "./palette.ts"
+import { color, hex, ink, legibleInk, mixInk, type InterfaceInk } from "./palette.ts"
 
 export interface BoardArea {
   x: number
@@ -23,6 +23,7 @@ export interface BoardView {
   motion: MoveMotion | null
   selectionTime: number | null
   monochrome: boolean
+  interfaceInk?: Pick<InterfaceInk, "paper" | "quiet">
 }
 
 const upperHalf = 0x2580
@@ -58,6 +59,7 @@ export function boardRect(board: BoardArea): Rect {
 
 export function drawBoard(frame: Frame, board: BoardArea, view: BoardView) {
   const { state, position, live, checked, last, atlas, palette, pieceColors, motion, selectionTime, monochrome } = view
+  const margin = view.interfaceInk ?? ink
   const { accent } = palette
   const tiles = [palette.light, palette.dark]
   const { x, y, columns, rows } = boardRect(board)
@@ -217,17 +219,17 @@ export function drawBoard(frame: Frame, board: BoardArea, view: BoardView) {
   for (let row = 0; row < rows; row++) {
     const left = tileWidth >= 6 && row === 0 ? "┌" : tileWidth >= 6 && row === rows - 1 ? "└" : "│"
     const right = tileWidth >= 6 && row === 0 ? "┐" : tileWidth >= 6 && row === rows - 1 ? "┘" : "│"
-    if (x >= 1) text(frame, x - 1, y + row, left, { fg: hex(palette.frame), bg: ink.paper })
-    if (x + columns < frame.rect.columns) text(frame, x + columns, y + row, right, { fg: hex(palette.frame), bg: ink.paper })
+    if (x >= 1) text(frame, x - 1, y + row, left, { fg: hex(palette.frame), bg: margin.paper })
+    if (x + columns < frame.rect.columns) text(frame, x + columns, y + row, right, { fg: hex(palette.frame), bg: margin.paper })
   }
   if (state.coordinates) {
     for (let cell = 0; cell < 8; cell++) {
       if (x >= 3) {
         text(frame, x - 3, y + cell * tileHeight + Math.floor(tileHeight / 2),
-          String(state.flipped ? cell + 1 : 8 - cell), { fg: ink.quiet, bg: ink.paper })
+          String(state.flipped ? cell + 1 : 8 - cell), { fg: margin.quiet, bg: margin.paper })
       }
       text(frame, x + cell * tileWidth + Math.floor((tileWidth - 1) / 2),
-        y + rows, files[state.flipped ? 7 - cell : cell], { fg: ink.quiet, bg: ink.paper })
+        y + rows, files[state.flipped ? 7 - cell : cell], { fg: margin.quiet, bg: margin.paper })
     }
   }
 }
