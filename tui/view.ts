@@ -155,7 +155,7 @@ function arrange({ columns, rows }: Rect, coordinates: boolean): { board: BoardA
 }
 
 function masthead(frame: Frame, x: number, y: number, clip = frame.rect) {
-  text(frame, x, y, clip.columns >= 24 ? "G A M B I T   P R E S S" : "GAMBIT PRESS", { bold: true }, clip)
+  text(frame, x, y, clip.columns >= 24 ? "C H E C K M A T T Y" : "CHECKMATTY", { bold: true }, clip)
 }
 
 function rule(frame: Frame, x: number, y: number, width: number, fg = ink.rule as `#${string}`) {
@@ -180,7 +180,7 @@ function captions(frame: Frame, board: BoardArea, view: Edition, spread: boolean
       player(frame, x - 1, plateBottom, columns + 2, bottom, view, advantage, taken[bottom])
     }
     if (frame.rect.columns >= 24) {
-      const title = replay === null ? "GAMBIT PRESS" : "GAMBIT PRESS  /  REPLAY"
+      const title = replay === null ? "CHECKMATTY" : "CHECKMATTY  /  REPLAY"
       text(frame, Math.floor((frame.rect.columns - widthOf(title)) / 2), 0, title, { bold: true })
     }
   }

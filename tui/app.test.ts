@@ -118,7 +118,7 @@ test("returning from the menu resumes play and replacing a game requires confirm
 })
 
 test("a saved Maia choice starts once and malformed preferences recover to the menu", (context) => {
-  const dataDir = mkdtempSync(join(tmpdir(), "gambit-press-"))
+  const dataDir = mkdtempSync(join(tmpdir(), "checkmatty-"))
   context.after(() => rmSync(dataDir, { recursive: true, force: true }))
   const path = join(dataDir, "settings.json")
   assert.deepEqual(readPreferences(path), { startup: "menu" })
@@ -250,7 +250,7 @@ test("compact and flipped layouts preserve displayed orientation and mouse coord
   app.click(37, 4)
   assert.deepEqual(requests.pop(), { type: "square", square: "h1" })
   app.resize(42, 20)
-  assert.ok(app.find("GAMBIT PRESS"))
+  assert.ok(app.find("CHECKMATTY"))
   assert.equal(app.find("Resize to see the board"), null)
   assert.ok(app.find("Black"))
   app.press("?")

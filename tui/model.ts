@@ -133,7 +133,7 @@ export function materialBalance(position: Position) {
 
 export function pgn(snapshot: Snapshot, journal: JournalMove[]): string {
   const tags = [
-    '[Event "Gambit Press"]',
+    '[Event "Checkmatty"]',
     '[Site "?"]',
     '[Date "????.??.??"]',
     '[Round "?"]',

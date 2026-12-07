@@ -69,7 +69,7 @@ export function drawGameMenu(frame: Frame, menu: GameMenu, preferences: Preferen
   const clip = { x, y, columns: width, rows: rows - y }
   const draw = (offset: number, line: number, value: string, fg: StyleInput["fg"] = ink.carbon, bg: StyleInput["bg"] = ink.paper, bold = false) =>
     text(frame, x + offset, y + line, value, { fg, bg, bold }, clip)
-  if (!rail) draw(0, 0, "G A M B I T   P R E S S", ink.carbon, ink.paper, true)
+  if (!rail) draw(0, 0, "C H E C K M A T T Y", ink.carbon, ink.paper, true)
   draw(0, 1, title, ink.carbon, ink.paper, true)
   draw(0, 2, "─".repeat(width), ink.rule)
   const offset = expanded ? 4 : 3

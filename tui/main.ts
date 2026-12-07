@@ -19,7 +19,7 @@ if (args.some((arg) => ["-h", "--help", "-V", "--version"].includes(arg))) {
   if (result.error) console.error(result.error.message)
   process.exitCode = result.status ?? 1
 } else if (!process.stdin.isTTY || !process.stdout.isTTY) {
-  console.error("Gambit Press needs an interactive terminal.")
+  console.error("Checkmatty needs an interactive terminal.")
   process.exitCode = 1
 } else {
   const direct = colorDepth !== "none" && !process.env.TMUX && !process.env.TERM?.startsWith("screen")
