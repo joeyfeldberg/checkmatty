@@ -1,3 +1,4 @@
+mod afterimage;
 mod kiln;
 mod nocturne;
 
@@ -16,6 +17,7 @@ pub(crate) enum ThemeId {
     ArtDeco,
     Nocturne,
     Kiln,
+    Afterimage,
 }
 
 #[derive(Clone, Copy, Serialize)]
@@ -73,6 +75,13 @@ pub(super) const THEMES: &[Theme] = &[
         board: kiln::BOARD,
         piece_colors: [0xf2dfc0, 0x194d44],
         paint: kiln::piece_rgba,
+    },
+    Theme {
+        id: ThemeId::Afterimage,
+        name: "Afterimage",
+        board: afterimage::BOARD,
+        piece_colors: [0x43e6fc, 0xed4487],
+        paint: afterimage::piece_rgba,
     },
 ];
 
