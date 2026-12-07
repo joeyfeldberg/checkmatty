@@ -8,7 +8,9 @@ use std::{
     time::Duration,
 };
 
+use base64::{Engine, engine::general_purpose::STANDARD};
 use color_eyre::eyre::Result;
+use flate2::{Compression, write::ZlibEncoder};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
@@ -16,22 +18,33 @@ use crate::{
     app::{App, Command, EngineSetupState},
     chess::{CastleSide, Color, GameStatus, Piece, Square},
     cli::{Cli, GraphicsMode},
-    render::Orientation,
+    render::{Orientation, PRESS_TILE_SIZE, press_piece_atlas},
     terminal::{GameSession, LoopControl},
+    themes::{Appearance, THEMES, ThemeId},
 };
 
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 enum Request {
-    Cursor { direction: Direction },
+    Cursor {
+        direction: Direction,
+    },
     Activate,
-    Square { square: String },
+    Square {
+        square: String,
+    },
     Cancel,
-    Promote { piece: Promotion },
+    Promote {
+        piece: Promotion,
+    },
     Undo,
     NewGame,
     Flip,
     Coordinates,
+    Appearance {
+        board: Option<ThemeId>,
+        pieces: Option<ThemeId>,
+    },
     Install,
     Quit,
 }
@@ -82,6 +95,7 @@ impl Request {
             Self::NewGame => Command::NewGame,
             Self::Flip => Command::FlipBoard,
             Self::Coordinates => Command::ToggleCoordinates,
+            Self::Appearance { .. } => return None,
             Self::Install => Command::InstallEngine,
             Self::Quit => Command::Quit,
         })
@@ -100,7 +114,12 @@ struct JournalMove<'a> {
     rook: Option<[String; 2]>,
 }
 
-fn snapshot(app: &App, cli: &Cli, include_journal: bool) -> serde_json::Value {
+fn snapshot(
+    app: &App,
+    cli: &Cli,
+    appearance: Appearance,
+    include_journal: bool,
+) -> serde_json::Value {
     let game = app.game();
     let status = game.status();
     let mut targets = app
@@ -161,6 +180,7 @@ fn snapshot(app: &App, cli: &Cli, include_journal: bool) -> serde_json::Value {
         "glyphs": cli.graphics == GraphicsMode::Unicode,
         "portable": cli.graphics == GraphicsMode::Halfblocks,
         "animate": !cli.no_animation,
+        "appearance": appearance,
     });
     if include_journal {
         let journal = game
@@ -196,6 +216,10 @@ fn snapshot(app: &App, cli: &Cli, include_journal: bool) -> serde_json::Value {
 /// Serve a single chess session until the frontend quits or closes its input.
 pub fn run(cli: &Cli) -> Result<()> {
     let mut game = GameSession::new(cli)?;
+    let mut appearance = Appearance {
+        board: cli.board_theme.unwrap_or_default(),
+        pieces: cli.piece_theme.unwrap_or_default(),
+    };
     let (sender, receiver) = mpsc::sync_channel(64);
     thread::spawn(move || {
         for line in io::stdin().lock().lines() {
@@ -206,7 +230,12 @@ pub fn run(cli: &Cli) -> Result<()> {
     });
 
     let mut output = io::BufWriter::new(io::stdout().lock());
-    send_snapshot(&mut output, &snapshot(&game.app, cli, true))?;
+    let mut initial = snapshot(&game.app, cli, appearance, true);
+    initial["themes"] = json!(THEMES);
+    if cli.graphics != GraphicsMode::Unicode {
+        initial["pieceAtlas"] = piece_atlas(appearance.pieces)?;
+    }
+    send_snapshot(&mut output, &initial)?;
     let mut revision = game.app.position_revision();
     loop {
         let request = match receiver.recv_timeout(Duration::from_millis(25)) {
@@ -214,6 +243,17 @@ pub fn run(cli: &Cli) -> Result<()> {
             Err(RecvTimeoutError::Timeout) => None,
             Err(RecvTimeoutError::Disconnected) => break,
         };
+        if let Some(Request::Appearance { board, pieces }) = request {
+            let old_pieces = appearance.pieces;
+            appearance.board = board.unwrap_or(appearance.board);
+            appearance.pieces = pieces.unwrap_or(appearance.pieces);
+            let mut state = snapshot(&game.app, cli, appearance, false);
+            if appearance.pieces != old_pieces && cli.graphics != GraphicsMode::Unicode {
+                state["pieceAtlas"] = piece_atlas(appearance.pieces)?;
+            }
+            send_snapshot(&mut output, &state)?;
+            continue;
+        }
         let (control, changed) = game.advance(request.and_then(Request::command));
         if control == LoopControl::Exit {
             break;
@@ -222,12 +262,21 @@ pub fn run(cli: &Cli) -> Result<()> {
             let next_revision = game.app.position_revision();
             send_snapshot(
                 &mut output,
-                &snapshot(&game.app, cli, next_revision != revision),
+                &snapshot(&game.app, cli, appearance, next_revision != revision),
             )?;
             revision = next_revision;
         }
     }
     Ok(())
+}
+
+fn piece_atlas(theme: ThemeId) -> Result<serde_json::Value> {
+    let mut encoder = ZlibEncoder::new(Vec::new(), Compression::fast());
+    encoder.write_all(&press_piece_atlas(theme))?;
+    Ok(json!({
+        "size": PRESS_TILE_SIZE,
+        "data": STANDARD.encode(encoder.finish()?),
+    }))
 }
 
 fn send_snapshot(output: &mut impl Write, state: &serde_json::Value) -> Result<()> {
