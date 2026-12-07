@@ -1,18 +1,31 @@
 import { paint, text, widthOf, type Frame, type Rect } from "tui"
-import type { Appearance, Theme, ThemePart } from "./model.ts"
-import { hex, ink } from "./palette.ts"
+import type { Appearance, Theme } from "./model.ts"
+import { hex, interfaceThemes, type InterfaceInk, type InterfaceThemeId } from "./palette.ts"
 import type { Hit } from "./view.ts"
 
+export const appearanceParts = ["board", "pieces", "interface"] as const
+export type AppearancePart = (typeof appearanceParts)[number]
+
 export interface ThemePicker {
-  part: ThemePart
+  part: AppearancePart
   index: number
 }
 
 export function drawAppearance(
-  frame: Frame, picker: ThemePicker, themes: Theme[], appearance: Appearance, hits: Hit[], rail?: Rect,
+  frame: Frame, picker: ThemePicker, themes: Theme[], appearance: Appearance, hits: Hit[],
+  rail: Rect | undefined, ink: InterfaceInk, interfaceTheme: InterfaceThemeId,
 ) {
+  const { part } = picker
+  const choices = part === "interface" ? interfaceThemes.map((theme) => ({
+    id: theme.id, name: theme.name, swatches: [theme.ink.paper, theme.ink.red],
+  })) : themes.map((theme) => ({
+    id: theme.id,
+    name: theme.name,
+    swatches: (part === "board" ? [theme.board.light, theme.board.dark] : theme.pieceColors).map(hex),
+  }))
+  const applied = part === "interface" ? interfaceTheme : appearance[part]
   const columns = Math.min(rail?.columns ?? frame.rect.columns - 2, 40)
-  const rows = Math.min(frame.rect.rows, themes.length + 8)
+  const rows = Math.min(frame.rect.rows - (rail ? rail.y + 2 : 0), choices.length + 8)
   if (columns < 8 || rows < 6) return
   const x = rail?.x ?? Math.floor((frame.rect.columns - columns) / 2)
   const y = rail ? rail.y + 2 : Math.floor((frame.rect.rows - rows) / 2)
@@ -23,25 +36,30 @@ export function drawAppearance(
   paint(frame, panel, { bg: ink.cream })
   text(frame, x, y, "━".repeat(columns), { fg: ink.red, bg: ink.cream }, panel)
   text(frame, body.x, y + 1, "Themes", { fg: ink.carbon, bg: ink.cream, bold: true }, body)
-  const boardName = themes.find(({ id }) => id === appearance.board)?.name
-  const pieceName = themes.find(({ id }) => id === appearance.pieces)?.name
-  text(frame, body.x, y + 2, `${boardName} / ${pieceName}`, { fg: ink.quiet, bg: ink.cream }, body)
+  const appliedName = choices.find(({ id }) => id === applied)?.name ?? ""
+  text(frame, body.x, y + 2, appliedName, { fg: ink.quiet, bg: ink.cream }, body)
 
+  const tabLabels = body.columns >= 28 ? [" Board ", " Pieces ", " Interface "]
+    : body.columns >= 22 ? ["Board", "Pieces", "Interface"]
+      : body.columns >= 15 ? ["Board", "Pieces", "UI"]
+        : [" B ", " P ", " UI "]
   let left = body.x
-  for (const part of ["board", "pieces"] as const) {
-    const active = part === picker.part
-    const label = part === "board" ? " Board " : " Pieces "
+  for (const [index, tabPart] of appearanceParts.entries()) {
+    const active = tabPart === part
+    const label = tabLabels[index]
     const tab = { x: left, y: y + 3, columns: widthOf(label), rows: 1 }
     text(frame, left, tab.y, label, { fg: active ? ink.cream : ink.carbon, bg: active ? ink.red : ink.tint }, body)
-    hits.push({ rect: tab, action: { type: "themePart", part } })
+    if (tab.x + tab.columns <= body.x + body.columns) {
+      hits.push({ rect: tab, action: { type: "themePart", part: tabPart } })
+    }
     left += tab.columns + 1
   }
 
-  const visible = Math.min(themes.length, Math.max(0, rows - 8))
-  const first = Math.max(0, Math.min(picker.index - visible + 1, themes.length - visible))
+  const visible = Math.min(choices.length, Math.max(0, rows - 8))
+  const first = Math.max(0, Math.min(picker.index - visible + 1, choices.length - visible))
   for (let index = first; index < first + visible; index++) {
-    const theme = themes[index]
-    const selected = theme.id === appearance[picker.part]
+    const theme = choices[index]
+    const selected = theme.id === applied
     const focused = index === picker.index
     const row = { ...body, y: y + 5 + index - first, rows: 1 }
     const background = focused ? ink.tint : ink.cream
@@ -49,9 +67,8 @@ export function drawAppearance(
     text(frame, row.x, row.y, selected ? "✓" : focused ? "›" : " ", { fg: ink.red, bg: background }, row)
     text(frame, row.x + 2, row.y, theme.name, { fg: ink.carbon, bg: background, bold: selected }, row)
     if (row.columns >= 18) {
-      const shades = picker.part === "board" ? [theme.board.light, theme.board.dark] : theme.pieceColors
-      for (const [i, shade] of shades.entries()) {
-        text(frame, row.x + row.columns - 5 + i * 2, row.y, "  ", { bg: hex(shade) }, row)
+      for (const [i, shade] of theme.swatches.entries()) {
+        text(frame, row.x + row.columns - 5 + i * 2, row.y, "  ", { bg: shade }, row)
       }
     }
     hits.push({ rect: row, action: { type: "themeChoice", index } })

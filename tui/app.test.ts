@@ -330,6 +330,37 @@ test("board and piece themes can be mixed with independent settings and controls
   assert.ok(app.find("White to move"))
 })
 
+test("interface palettes apply from the main menu and persist independently of the board", (context) => {
+  const directory = mkdtempSync(join(tmpdir(), "checkmatty-interface-"))
+  context.after(() => rmSync(directory, { recursive: true, force: true }))
+  const path = join(directory, "settings.json")
+  const requests: Request[] = []
+  const create = () => {
+    const controller = createChessApp((request) => requests.push(request), () => {}, false, false, {
+      preferences: readPreferences(path), showMenu: true, save: (preferences) => writePreferences(path, preferences),
+    })
+    controller.update(initial)
+    return createTestApp({ ...controller.options, columns: 100, rows: 30 })
+  }
+  const app = create()
+  const boardColor = app.cell(62, 7).bg
+  assert.equal(app.cell(0, 0).bg, "#f1e9d6")
+  const appearance = app.find("Appearance")!
+  app.click(appearance.x, appearance.y)
+  app.press("tab")
+  app.press("tab")
+  const midnight = app.find("Midnight")!
+  app.click(midnight.x, midnight.y)
+  assert.equal(app.cell(0, 0).bg, "#121b2c")
+  assert.equal(app.cell(62, 7).bg, boardColor)
+  assert.equal(readPreferences(path).interfaceTheme, "midnight")
+
+  app.press("escape")
+  assert.ok(app.find("Choose a game"))
+  assert.deepEqual(requests, [])
+  assert.equal(create().cell(0, 0).bg, "#121b2c")
+})
+
 test("promotion buttons and the new game confirmation keep input off the board", () => {
   const { app, controller, requests } = open(nf3)
   app.press("n")
