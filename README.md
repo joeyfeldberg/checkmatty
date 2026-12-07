@@ -1,47 +1,49 @@
-# Chess TUI
+# Gambit Press
 
-A polished chess game for the terminal, written in Rust. It combines a
-responsive Ratatui interface with protocol-aware raster graphics, a dependable
-Unicode fallback, local two-player play, and optional human-like AI opponents.
-
-## Highlights
-
-- Adaptive rendering for Kitty graphics (including Ghostty), Sixel, iTerm2
-  inline images, true-color half blocks, and protocol-free Unicode
-- Antialiased vector pieces for inline images, hand-tuned 6x6 sprites for
-  low-resolution paths, and consistent selection, legal-move, capture,
-  last-move, cursor, and check highlights
-- A board-first layout that uses all 24 rows at common terminal sizes, with
-  status, history, and controls collected into a quiet side rail
-- Eased 160 ms raster move transitions, including both pieces during castling,
-  with latest-frame-wins background composition
-- Bounded-resolution, zlib-compressed Kitty uploads in direct terminals, so
-  maximized boards stay responsive without sacrificing piece detail
-- Full legal chess play: castling, en passant, explicit underpromotion, check,
-  checkmate, and stalemate
-- Automatic local draw adjudication for threefold repetition, the fifty-move
-  rule, and insufficient material
-- Non-blocking play against Maia-3 or any external UCI engine, with locally
-  validated moves, stale-search protection, and turn-level undo
-- SAN move history, undo, board flipping, coordinate toggling, keyboard and
-  mouse input, and responsive narrow-terminal layouts
-- Alternate-screen cleanup, panic-safe terminal restoration, synchronized
-  updates, and background image encoding
-
-## Requirements
-
-- Rust 1.88 or newer
-- A terminal with UTF-8 support; true color is recommended
-- [`uv`](https://docs.astral.sh/uv/getting-started/installation/) on `PATH` when
-  using the managed Maia preset for the first time
-
-Kitty and Ghostty provide the richest path through the Kitty graphics protocol.
-Automatic detection can also select Sixel or iTerm2 graphics when supported.
-Direct Ghostty sessions use Kitty graphics even when a capability reply is
-missed; multiplexed and remote sessions retain the conservative fallback.
-Other terminals can use the portable half-block or Unicode renderers.
+A terminal chess room built with [TUI SDK](https://tui-sdk.dev/docs) and
+laid out like a printed tournament broadside. On one side, the latest move
+appears in large vermilion algebraic type above the scoresheet. The board
+pairs Art Deco pixel pieces with a matching mark on the move's destination.
 
 ## Run
+
+Requires Node.js 24 or newer, Rust 1.88 or newer, and a UTF-8 terminal.
+True color gives the board its full palette.
+
+```sh
+npm ci
+npm start
+```
+
+The launcher builds and starts the local Rust game session through Cargo.
+The SDK draws the board, handles input, and animates moves, including both
+pieces during castling. A knight lifts, a capture resolves at contact, and
+the landing inks the move into the headline. Kitty and Ghostty display the
+192 × 192 pixel-art tiles automatically. Orca also uses them when
+its active terminal reports Kitty graphics support. Enable **Inline Images**
+under **Settings → Terminal** in Orca for that path.
+
+The automatic color fallback fits four spatial samples into each terminal
+cell with solid quadrant glyphs, and uses standard chess glyphs when space
+is tight. Choose `npm start -- --graphics halfblocks` for two samples per
+cell, `--graphics unicode` for glyphs, or `--no-animation` for immediate moves.
+
+## Review play
+
+Click any move in the scoresheet or scrub the event ruler to see that position.
+The ruler marks captures with `×` and checks with `+`. Step backward or forward
+with `[` and `]`, press `Space` to play or pause while reviewing, and press
+`Esc` to return to the live board. Playback pauses at the end of the score.
+Press `y` to copy the displayed position as FEN or `p` to copy the game as PGN
+in terminals that allow OSC 52 clipboard writes.
+
+Rust owns legal play, SAN, undo, checkmate, and draw adjudication. Both
+frontends use the same local game and asynchronous UCI engine session.
+
+### Rust frontend and inline graphics
+
+The Ratatui frontend is available directly through Cargo. It supports Kitty
+graphics (including Ghostty), Sixel, iTerm2, half blocks, and Unicode.
 
 ```sh
 cargo run --release
@@ -80,10 +82,6 @@ The status rail reports whether the negotiated raster backend is still
 `preparing` or is actually `ready`, so a cell fallback is no longer mistaken
 for active Kitty graphics.
 
-The development profile keeps debug assertions but optimizes the image stack,
-so plain `cargo run` is usable for iteration. `cargo run --release` remains the
-recommended way to play.
-
 ## Play against Maia-3
 
 [Maia-3](https://github.com/CSSLab/maia3) is trained to predict moves humans at
@@ -91,10 +89,11 @@ a chosen rating would play. This feels substantially more human than a strong
 search engine that occasionally injects an artificial mistake. The CPU-friendly
 5M model is the default preset.
 
-Start it directly—there is no repository to clone and no Python command to run:
+The managed preset requires [`uv`](https://docs.astral.sh/uv/getting-started/installation/)
+on `PATH` for initial setup.
 
 ```sh
-chess-tui --engine maia --engine-elo 1500
+npm start -- --engine maia --engine-elo 1500
 ```
 
 On the first run, chess-tui opens an in-terminal confirmation before downloading
@@ -125,7 +124,7 @@ arguments instead.
 Any UCI engine can be used by naming its executable directly:
 
 ```sh
-chess-tui \
+npm start -- \
   --engine stockfish \
   --engine-option=UCI_LimitStrength=true \
   --engine-option=UCI_Elo=1600 \
@@ -149,31 +148,39 @@ installed as separate software from its pinned
 | Input | Action |
 | --- | --- |
 | Arrow keys or `h` `j` `k` `l` | Move the board cursor |
-| `Enter` or `Space` | Select a piece or destination |
-| Left click | Select a square |
-| `Esc` or right click | Cancel a selection or close a dialog |
+| `Enter` or `Space` | Select a piece or destination during play |
+| Left click | Select a square, a journal move, or a dialog action |
+| `[` or `]` | Step backward or forward through the journal |
+| `Space` in replay | Play or pause the scoresheet |
+| `Tab` | Switch between replay and the live board |
+| `Home` or `End` | Jump to the opening position or live board |
+| `y` or `p` | Copy the displayed position as FEN or the game as PGN |
+| `Esc` or right click | Return to live play, cancel a selection, or close a dialog |
 | `q` `r` `b` `n` | Choose queen, rook, bishop, or knight during promotion |
 | `u` | Undo one move, or the previous human turn in engine games |
 | `f` | Flip the board |
 | `c` | Toggle coordinates |
+| `t` | Open board and piece appearance |
 | `n` | Start a new game |
 | `?` | Toggle the controls overlay |
 | `q` or `Ctrl-C` | Quit |
 
 ## Development
 
-Run the complete validation set before submitting changes:
+Run the SDK checks and Rust validation:
 
 ```sh
+npm run typecheck
+npm test
 cargo fmt --check
 cargo clippy --all-targets --all-features -- -D warnings
 cargo test --all-targets
 cargo build --release
 ```
 
-The rules and application state are deterministic and tested independently of
-the terminal. Rendering tests cover board geometry, orientation, hit testing,
-overlays, raster output, and terminal buffers.
+The SDK tests exercise its screen and controls through `createTestApp` and
+play moves through the Rust session's JSON-lines transport. The Rust suite
+covers rules, engine integration, and the Ratatui renderer.
 
 Generate detailed and low-resolution compositor previews for visual inspection:
 
