@@ -184,6 +184,50 @@ test("portable pieces use continuous shaded silhouettes when the board has enoug
   assert.ok(app.find("♔"))
 })
 
+test("board and piece themes can be mixed with independent settings and controls", () => {
+  const [starting, board, pieces] = session([
+    { type: "appearance", board: "nocturne" },
+    { type: "appearance", pieces: "blueprint" },
+    { type: "quit" },
+  ])
+  const [cli] = session([{ type: "quit" }], ["--board-theme", "kiln", "--piece-theme", "alpine"])
+  assert.deepEqual(starting.themes?.map(({ id }) => id), [
+    "art-deco", "nocturne", "kiln", "afterimage", "alpine", "blueprint",
+  ])
+  assert.deepEqual(board.appearance, { board: "nocturne", pieces: "art-deco" })
+  assert.equal(board.pieceAtlas, undefined)
+  assert.deepEqual(pieces.appearance, { board: "nocturne", pieces: "blueprint" })
+  assert.ok(pieces.pieceAtlas)
+  assert.notEqual(pieces.pieceAtlas.data, starting.pieceAtlas?.data)
+  assert.equal(pieces.fen, starting.fen)
+  assert.equal(pieces.revision, starting.revision)
+  assert.deepEqual(cli.appearance, { board: "kiln", pieces: "alpine" })
+
+  const { app, controller, requests } = open(starting, 80, 24, true)
+  const menu = app.find("t Themes")
+  assert.ok(menu)
+  app.click(menu.x, menu.y)
+  app.press("down")
+  app.press("enter")
+  assert.deepEqual(requests.pop(), { type: "appearance", board: "nocturne" })
+  controller.update(board)
+  app.resize(80, 24)
+  assert.equal(app.cell(37, 3).bg, "#4e607b")
+  app.graphics()
+  app.press("tab")
+  const blueprint = app.find("Blueprint")
+  assert.ok(blueprint)
+  app.click(blueprint.x, blueprint.y)
+  assert.deepEqual(requests.pop(), { type: "appearance", pieces: "blueprint" })
+  controller.update(pieces)
+  app.resize(80, 24)
+  assert.equal(app.cell(37, 3).bg, "#4e607b")
+  assert.match(app.graphics(), /a=t,f=32,s=192,v=192/)
+  app.press("escape")
+  assert.equal(app.find("Blueprint"), null)
+  assert.ok(app.find("White to move"))
+})
+
 test("promotion buttons and the new game confirmation keep input off the board", () => {
   const { app, controller, requests } = open(nf3)
   app.press("n")

@@ -28,6 +28,21 @@ cell with solid quadrant glyphs, and uses standard chess glyphs when space
 is tight. Choose `npm start -- --graphics halfblocks` for two samples per
 cell, `--graphics unicode` for glyphs, or `--no-animation` for immediate moves.
 
+## Board and piece themes
+
+Press `t` to open the theme picker. Use `Tab` to switch between **Board** and
+**Pieces**, then browse with the arrow keys and apply with `Enter`. You can
+also click the tabs and any theme. The board remains visible beside the
+picker when there is room.
+
+Art Deco, Nocturne, Kiln, Afterimage, Alpine, and Blueprint each include a
+board palette and a piece set. Mix any board with any set. To start with a
+specific combination, use:
+
+```sh
+npm start -- --board-theme nocturne --piece-theme kiln
+```
+
 ## Review play
 
 Click any move in the scoresheet or scrub the event ruler to see that position.
@@ -160,7 +175,7 @@ installed as separate software from its pinned
 | `u` | Undo one move, or the previous human turn in engine games |
 | `f` | Flip the board |
 | `c` | Toggle coordinates |
-| `t` | Open board and piece appearance |
+| `t` | Choose board and piece themes independently |
 | `n` | Start a new game |
 | `?` | Toggle the controls overlay |
 | `q` or `Ctrl-C` | Quit |
