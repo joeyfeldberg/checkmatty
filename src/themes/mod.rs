@@ -1,3 +1,5 @@
+mod nocturne;
+
 use clap::ValueEnum;
 use serde::{Deserialize, Serialize};
 
@@ -11,6 +13,7 @@ use crate::{
 pub(crate) enum ThemeId {
     #[default]
     ArtDeco,
+    Nocturne,
 }
 
 #[derive(Clone, Copy, Serialize)]
@@ -40,20 +43,29 @@ pub(super) struct Theme {
     paint: fn(PieceKind, Side, u32) -> Vec<u8>,
 }
 
-pub(super) const THEMES: &[Theme] = &[Theme {
-    id: ThemeId::ArtDeco,
-    name: "Art Deco",
-    board: BoardPalette {
-        light: 0xe4d7b9,
-        dark: 0xad9778,
-        selected: [0xe9c9a9, 0xcba47e],
-        check: [0xe6ad9a, 0xce8a75],
-        accent: 0xa63125,
-        frame: 0xccc0a7,
+pub(super) const THEMES: &[Theme] = &[
+    Theme {
+        id: ThemeId::ArtDeco,
+        name: "Art Deco",
+        board: BoardPalette {
+            light: 0xe4d7b9,
+            dark: 0xad9778,
+            selected: [0xe9c9a9, 0xcba47e],
+            check: [0xe6ad9a, 0xce8a75],
+            accent: 0xa63125,
+            frame: 0xccc0a7,
+        },
+        piece_colors: [0xc79053, 0x2a4a56],
+        paint: press_piece_rgba,
     },
-    piece_colors: [0xc79053, 0x2a4a56],
-    paint: press_piece_rgba,
-}];
+    Theme {
+        id: ThemeId::Nocturne,
+        name: "Nocturne",
+        board: nocturne::BOARD,
+        piece_colors: [0xd6dfee, 0x493258],
+        paint: nocturne::piece_rgba,
+    },
+];
 
 impl ThemeId {
     pub(super) fn paint(self, kind: PieceKind, side: Side, size: u32) -> Vec<u8> {
