@@ -5,6 +5,10 @@ use clap::{Parser, ValueEnum};
 #[derive(Debug, Clone, Parser)]
 #[command(author, version, about)]
 pub struct Cli {
+    /// Run the game session over JSON lines for the SDK frontend.
+    #[arg(long, hide = true)]
+    pub stdio: bool,
+
     /// Select the board renderer. Auto prefers terminal graphics and falls back safely.
     #[arg(long, value_enum, default_value_t = GraphicsMode::Auto)]
     pub graphics: GraphicsMode,

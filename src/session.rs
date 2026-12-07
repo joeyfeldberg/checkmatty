@@ -1,0 +1,238 @@
+//! JSON-lines transport for the TypeScript TUI. The Rust reducer is the only
+//! writer of the live game, regardless of which frontend is attached.
+
+use std::{
+    io::{self, BufRead, Write},
+    sync::mpsc::{self, RecvTimeoutError},
+    thread,
+    time::Duration,
+};
+
+use color_eyre::eyre::Result;
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+
+use crate::{
+    app::{App, Command, EngineSetupState},
+    chess::{CastleSide, Color, GameStatus, Piece, Square},
+    cli::{Cli, GraphicsMode},
+    render::Orientation,
+    terminal::{GameSession, LoopControl},
+};
+
+#[derive(Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+enum Request {
+    Cursor { direction: Direction },
+    Activate,
+    Square { square: String },
+    Cancel,
+    Promote { piece: Promotion },
+    Undo,
+    NewGame,
+    Flip,
+    Coordinates,
+    Install,
+    Quit,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Direction {
+    Left,
+    Right,
+    Up,
+    Down,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Promotion {
+    Queen,
+    Rook,
+    Bishop,
+    Knight,
+}
+
+impl Request {
+    fn command(self) -> Option<Command> {
+        Some(match self {
+            Self::Cursor { direction } => {
+                let (file_delta, rank_delta) = match direction {
+                    Direction::Left => (-1, 0),
+                    Direction::Right => (1, 0),
+                    Direction::Up => (0, 1),
+                    Direction::Down => (0, -1),
+                };
+                Command::MoveCursor {
+                    file_delta,
+                    rank_delta,
+                }
+            }
+            Self::Activate => Command::Activate,
+            Self::Square { square } => Command::ActivateSquare(square.parse::<Square>().ok()?),
+            Self::Cancel => Command::Cancel,
+            Self::Promote { piece } => Command::Promote(match piece {
+                Promotion::Queen => Piece::Queen,
+                Promotion::Rook => Piece::Rook,
+                Promotion::Bishop => Piece::Bishop,
+                Promotion::Knight => Piece::Knight,
+            }),
+            Self::Undo => Command::Undo,
+            Self::NewGame => Command::NewGame,
+            Self::Flip => Command::FlipBoard,
+            Self::Coordinates => Command::ToggleCoordinates,
+            Self::Install => Command::InstallEngine,
+            Self::Quit => Command::Quit,
+        })
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct JournalMove<'a> {
+    san: &'a str,
+    from: String,
+    to: String,
+    fen: String,
+    check: bool,
+    capture_square: Option<String>,
+    rook: Option<[String; 2]>,
+}
+
+fn snapshot(app: &App, cli: &Cli, include_journal: bool) -> serde_json::Value {
+    let game = app.game();
+    let status = game.status();
+    let mut targets = app
+        .legal_moves()
+        .iter()
+        .map(|mv| {
+            (
+                mv.to,
+                game.is_occupied(mv.to)
+                    || (mv.from.file() != mv.to.file()
+                        && game.en_passant_target() == Some(mv.to)
+                        && game
+                            .piece_at(mv.from)
+                            .is_some_and(|piece| piece.piece == Piece::Pawn)),
+            )
+        })
+        .collect::<Vec<_>>();
+    targets.sort_unstable_by_key(|(square, _)| *square);
+    targets.dedup_by_key(|(square, _)| *square);
+    let targets = targets
+        .into_iter()
+        .map(|(square, capture)| json!({ "square": square.to_string(), "capture": capture }))
+        .collect::<Vec<_>>();
+    let setup = app.engine_setup_state().map(|setup| match setup {
+        EngineSetupState::InstallPrompt => json!({ "phase": "prompt" }),
+        EngineSetupState::Installing { step } => json!({ "phase": "installing", "detail": step }),
+        EngineSetupState::Failed { message } => json!({ "phase": "failed", "detail": message }),
+    });
+    let result = match status {
+        GameStatus::Checkmate {
+            winner: Color::White,
+        } => "1-0",
+        GameStatus::Checkmate {
+            winner: Color::Black,
+        } => "0-1",
+        GameStatus::Draw { .. } | GameStatus::Stalemate => "1/2-1/2",
+        _ => "*",
+    };
+    let mut data = json!({
+        "revision": app.position_revision(),
+        "initialFen": game.initial_fen(),
+        "fen": game.fen(),
+        "cursor": app.cursor().to_string(),
+        "selected": app.selected().map(|square| square.to_string()),
+        "targets": targets,
+        "flipped": app.orientation() == Orientation::Black,
+        "coordinates": app.coordinates_visible(),
+        "check": game.in_check(),
+        "status": status.to_string(),
+        "result": result,
+        "message": app.message(),
+        "engineSide": app.engine_color().map(|color| if color == Color::White { "w" } else { "b" }),
+        "engineName": app.engine_name(),
+        "engineTurn": app.is_engine_turn(),
+        "engineFailure": app.engine_failure(),
+        "setup": setup,
+        "promotion": app.pending_promotion().map(|promotion| promotion.to.to_string()),
+        "glyphs": cli.graphics == GraphicsMode::Unicode,
+        "portable": cli.graphics == GraphicsMode::Halfblocks,
+        "animate": !cli.no_animation,
+    });
+    if include_journal {
+        let journal = game
+            .history()
+            .iter()
+            .enumerate()
+            .map(|(index, record)| {
+                let rook = record.castle.map(|castle| {
+                    let files = match castle {
+                        CastleSide::Kingside => ['h', 'f'],
+                        CastleSide::Queenside => ['a', 'd'],
+                    };
+                    files.map(|file| format!("{file}{}", record.mv.from.rank()))
+                });
+                JournalMove {
+                    san: &record.san,
+                    from: record.mv.from.to_string(),
+                    to: record.mv.to.to_string(),
+                    fen: game
+                        .fen_at(index + 1)
+                        .expect("history has a matching position"),
+                    check: record.gave_check,
+                    capture_square: record.capture_square.map(|square| square.to_string()),
+                    rook,
+                }
+            })
+            .collect::<Vec<_>>();
+        data["journal"] = json!(journal);
+    }
+    data
+}
+
+/// Serve a single chess session until the frontend quits or closes its input.
+pub fn run(cli: &Cli) -> Result<()> {
+    let mut game = GameSession::new(cli)?;
+    let (sender, receiver) = mpsc::sync_channel(64);
+    thread::spawn(move || {
+        for line in io::stdin().lock().lines() {
+            if sender.send(line).is_err() {
+                break;
+            }
+        }
+    });
+
+    let mut output = io::BufWriter::new(io::stdout().lock());
+    send_snapshot(&mut output, &snapshot(&game.app, cli, true))?;
+    let mut revision = game.app.position_revision();
+    loop {
+        let request = match receiver.recv_timeout(Duration::from_millis(25)) {
+            Ok(line) => Some(serde_json::from_str::<Request>(&line?)?),
+            Err(RecvTimeoutError::Timeout) => None,
+            Err(RecvTimeoutError::Disconnected) => break,
+        };
+        let (control, changed) = game.advance(request.and_then(Request::command));
+        if control == LoopControl::Exit {
+            break;
+        }
+        if changed {
+            let next_revision = game.app.position_revision();
+            send_snapshot(
+                &mut output,
+                &snapshot(&game.app, cli, next_revision != revision),
+            )?;
+            revision = next_revision;
+        }
+    }
+    Ok(())
+}
+
+fn send_snapshot(output: &mut impl Write, state: &serde_json::Value) -> Result<()> {
+    serde_json::to_writer(&mut *output, state)?;
+    output.write_all(b"\n")?;
+    output.flush()?;
+    Ok(())
+}

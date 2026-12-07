@@ -827,6 +827,10 @@ pub(crate) struct GameSession {
 }
 
 impl GameSession {
+    pub(crate) fn new(cli: &Cli) -> Result<Self> {
+        Self::with_config(cli, engine_config_from_cli(cli)?)
+    }
+
     fn with_config(cli: &Cli, mut config: Option<EngineConfig>) -> Result<Self> {
         let mut managed_maia = cli
             .engine
