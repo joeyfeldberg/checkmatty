@@ -1,3 +1,4 @@
+mod kiln;
 mod nocturne;
 
 use clap::ValueEnum;
@@ -14,6 +15,7 @@ pub(crate) enum ThemeId {
     #[default]
     ArtDeco,
     Nocturne,
+    Kiln,
 }
 
 #[derive(Clone, Copy, Serialize)]
@@ -64,6 +66,13 @@ pub(super) const THEMES: &[Theme] = &[
         board: nocturne::BOARD,
         piece_colors: [0xd6dfee, 0x493258],
         paint: nocturne::piece_rgba,
+    },
+    Theme {
+        id: ThemeId::Kiln,
+        name: "Kiln",
+        board: kiln::BOARD,
+        piece_colors: [0xf2dfc0, 0x194d44],
+        paint: kiln::piece_rgba,
     },
 ];
 
