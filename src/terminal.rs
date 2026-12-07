@@ -6,6 +6,7 @@
 
 use std::{
     env,
+    hash::{BuildHasher, RandomState},
     io::{self, Read, Stdout, Write},
     panic::{self, AssertUnwindSafe},
     sync::{
@@ -40,7 +41,7 @@ use ratatui_image::{
 
 use crate::{
     app::{App, Command, CommandResult, EngineSetupState},
-    chess::{Color as ChessColor, Piece},
+    chess::{ChessMove, Color as ChessColor, Piece},
     cli::{Cli, GraphicsMode, HumanColor},
     engine::{EngineConfig, EngineEvent, SearchLimit, SearchRequest, UciOpponent, UciOption},
     managed_maia::{
@@ -56,6 +57,8 @@ pub const DEFAULT_TICK_RATE: Duration = Duration::from_millis(16);
 pub const DEFAULT_CAPABILITY_QUERY_TIMEOUT: Duration = Duration::from_millis(800);
 
 const MAX_ENGINE_EVENTS_PER_POLL: usize = 64;
+const MIN_ENGINE_REPLY_MS: u64 = 850;
+const ENGINE_REPLY_VARIATION_MS: u64 = 700;
 
 /// The concrete Ratatui terminal used by the application.
 pub type Tui = Terminal<CrosstermBackend<Stdout>>;
@@ -1160,14 +1163,22 @@ struct PendingEngineSearch {
     id: u64,
     position_revision: u64,
     fen: String,
+    reply_at: Instant,
+    best_move: Option<ChessMove>,
 }
 
 impl PendingEngineSearch {
-    fn still_matches(&self, app: &App, search_id: u64) -> bool {
-        self.id == search_id
-            && self.position_revision == app.position_revision()
+    fn still_matches(&self, app: &App) -> bool {
+        self.position_revision == app.position_revision()
             && self.fen == app.game().fen()
             && app.is_engine_turn()
+    }
+
+    fn take_reply(search: &mut Option<Self>, app: &App, now: Instant) -> Option<ChessMove> {
+        search
+            .take_if(|pending| pending.best_move.is_some() && now >= pending.reply_at)
+            .filter(|pending| pending.still_matches(app))
+            .and_then(|pending| pending.best_move)
     }
 }
 
@@ -1175,6 +1186,7 @@ struct EngineSession {
     opponent: UciOpponent,
     pending: Option<PendingEngineSearch>,
     next_search_id: u64,
+    reply_timing: RandomState,
     failed: bool,
 }
 
@@ -1186,6 +1198,7 @@ impl EngineSession {
             opponent: UciOpponent::spawn(config)?,
             pending: None,
             next_search_id: 0,
+            reply_timing: RandomState::new(),
             failed: false,
         })
     }
@@ -1230,26 +1243,23 @@ impl EngineSession {
                     search_id,
                     best_move,
                 } => {
-                    let Some(pending) = self.pending.take_if(|pending| pending.id == search_id)
+                    let Some(pending) = self
+                        .pending
+                        .as_mut()
+                        .filter(|pending| pending.id == search_id)
                     else {
                         continue;
                     };
-                    if !pending.still_matches(app, search_id) {
+                    if !pending.still_matches(app) {
+                        self.pending = None;
                         continue;
                     }
                     match best_move {
-                        Some(mv) => {
-                            if let Err(error) = app.apply_engine_move(mv) {
-                                self.fail(app, format!("Engine move {mv} was rejected: {error}"));
-                            }
-                        }
-                        None if !app.game().is_game_over() => {
-                            self.fail(
-                                app,
-                                "Engine returned no move in a playable position".to_owned(),
-                            );
-                        }
-                        None => {}
+                        Some(mv) => pending.best_move = Some(mv),
+                        None => self.fail(
+                            app,
+                            "Engine returned no move in a playable position".to_owned(),
+                        ),
                     }
                 }
                 EngineEvent::ProtocolError { message } | EngineEvent::Failed { message } => {
@@ -1259,14 +1269,26 @@ impl EngineSession {
                 }
             }
         }
-        if !self.failed {
-            changed |= self.schedule_if_needed(app);
+        if !self.failed
+            && let Some(mv) =
+                PendingEngineSearch::take_reply(&mut self.pending, app, Instant::now())
+        {
+            changed = true;
+            if let Err(error) = app.apply_engine_move(mv) {
+                self.fail(app, format!("Engine move {mv} was rejected: {error}"));
+            }
         }
+        changed |= self.schedule_if_needed(app);
         changed
     }
 
     fn position_changed(&mut self, app: &mut App, reset_position: bool) -> bool {
-        if self.pending.take().is_some() && self.opponent.cancel().is_err() {
+        if self
+            .pending
+            .take()
+            .is_some_and(|pending| pending.best_move.is_none())
+            && self.opponent.cancel().is_err()
+        {
             self.fail(app, "Engine supervisor disconnected".to_owned());
             return true;
         }
@@ -1292,10 +1314,16 @@ impl EngineSession {
                 .map(|record| record.mv)
                 .collect(),
         };
+        let fen = app.game().fen();
+        let variation =
+            self.reply_timing.hash_one((&fen, request.id)) % (ENGINE_REPLY_VARIATION_MS + 1);
         let pending = PendingEngineSearch {
             id: request.id,
             position_revision: app.position_revision(),
-            fen: app.game().fen(),
+            fen,
+            // Start the pause alongside search so a slow search adds no extra wait.
+            reply_at: Instant::now() + Duration::from_millis(MIN_ENGINE_REPLY_MS + variation),
+            best_move: None,
         };
         if self.opponent.search(request).is_err() {
             self.fail(app, "Engine supervisor disconnected".to_owned());
@@ -1909,20 +1937,34 @@ fi
     }
 
     #[test]
-    fn stale_engine_searches_no_longer_match_after_undo() {
+    fn engine_replies_wait_until_their_deadline_and_are_discarded_after_undo() {
         let mut app = App::vs_engine(ChessColor::White);
         app.dispatch(Command::ActivateSquare(crate::chess::Square::E2));
         app.dispatch(Command::ActivateSquare(crate::chess::Square::E4));
-        let pending = PendingEngineSearch {
+        let now = Instant::now();
+        let reply_at = now + Duration::from_millis(1000);
+        let reply = "e7e5".parse().unwrap();
+        let search = || PendingEngineSearch {
             id: 4,
             position_revision: app.position_revision(),
             fen: app.game().fen(),
+            reply_at,
+            best_move: Some(reply),
         };
-        assert!(pending.still_matches(&app, 4));
-
+        let mut ready = Some(search());
+        let mut stale = Some(search());
+        assert_eq!(PendingEngineSearch::take_reply(&mut ready, &app, now), None);
+        assert_eq!(
+            PendingEngineSearch::take_reply(&mut ready, &app, reply_at),
+            Some(reply)
+        );
+        assert!(ready.is_none());
         app.dispatch(Command::Undo);
-
-        assert!(!pending.still_matches(&app, 4));
+        assert_eq!(
+            PendingEngineSearch::take_reply(&mut stale, &app, reply_at),
+            None
+        );
+        assert!(stale.is_none());
     }
 
     #[test]

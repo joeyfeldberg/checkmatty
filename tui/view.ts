@@ -392,7 +392,8 @@ function feedback(view: Edition) {
   if (replay !== null) return ""
   if (snapshot.selected || /cannot|select a|undone|nothing to/i.test(snapshot.message)) return snapshot.message
   if (snapshot.result !== "*") return snapshot.status
-  if (snapshot.engineTurn || /starting/i.test(snapshot.message)) return snapshot.message
+  if (/starting/i.test(snapshot.message) || snapshot.engineTurn && snapshot.check) return snapshot.message
+  if (snapshot.engineTurn) return ""
   if (ply === 0) return "Enter or click a piece"
   const at = position.pieces.get(snapshot.cursor)
   return at ? `${snapshot.cursor} · ${names[at.kind]}` : snapshot.cursor
@@ -406,7 +407,8 @@ function matchStatus(snapshot: Snapshot, position: Position, live: boolean, move
     if (snapshot.result === "1/2-1/2") return snapshot.status === "stalemate" ? "Stalemate" : "Draw"
   }
   const side = position.turn === "w" ? "White" : "Black"
-  return (live ? snapshot.check : move?.check) ? side + " in check" : side + " to move"
+  if (live ? snapshot.check : move?.check) return side + " in check"
+  return live && snapshot.engineTurn ? side + " is thinking…" : side + " to move"
 }
 
 function footer(frame: Frame, view: Edition, hits: Hit[]) {
