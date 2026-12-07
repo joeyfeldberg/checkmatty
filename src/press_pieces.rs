@@ -1,4 +1,4 @@
-//! Original Art Deco pieces for Gambit Press, painted on a 48-pixel grid.
+//! Original Art Deco pieces for Checkmatty, painted on a 48-pixel grid.
 //!
 //! The beveled planes are intentionally filled without antialiasing. Enlarging
 //! the grid with nearest-neighbor sampling keeps even single-pixel engravings

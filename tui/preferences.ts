@@ -8,15 +8,18 @@ export interface Preferences {
   lastGame?: SavedGame
 }
 
+// Keep the existing file so the app rename preserves startup preferences.
+const filename = "gambit-press.json"
+
 export function preferencesPath() {
-  if (process.env.CHESS_TUI_DATA_DIR) return join(process.env.CHESS_TUI_DATA_DIR, "gambit-press.json")
+  if (process.env.CHESS_TUI_DATA_DIR) return join(process.env.CHESS_TUI_DATA_DIR, filename)
   if (process.platform === "darwin") {
-    return join(homedir(), "Library", "Application Support", "chess-tui", "gambit-press.json")
+    return join(homedir(), "Library", "Application Support", "chess-tui", filename)
   }
   const root = process.platform === "win32"
     ? process.env.APPDATA ?? homedir()
     : process.env.XDG_CONFIG_HOME ?? join(homedir(), ".config")
-  return join(root, "chess-tui", "gambit-press.json")
+  return join(root, "chess-tui", filename)
 }
 
 export function readPreferences(path: string): Preferences {

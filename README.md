@@ -1,9 +1,9 @@
-# Gambit Press
+# Checkmatty
 
 Terminal chess with animated pixel-art pieces, a live scoresheet, and replay.
 Play locally or against [Maia-3](https://github.com/CSSLab/maia3).
 
-![Gambit Press in Orca showing the Art Deco pieces and scoresheet after White castles](docs/gambit-press.png)
+![Checkmatty in Orca showing the Art Deco pieces and scoresheet after White castles](docs/checkmatty.png)
 
 ## Quick start
 

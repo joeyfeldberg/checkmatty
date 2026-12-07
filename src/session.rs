@@ -74,7 +74,7 @@ impl GameChoice {
             Self::Local => cli.engine = None,
             Self::Configured => {
                 if cli.engine.is_none() {
-                    bail!("Start Gambit Press with --engine to select a configured opponent.");
+                    bail!("Start Checkmatty with --engine to select a configured opponent.");
                 }
             }
             Self::Maia { side, elo } => {
