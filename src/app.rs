@@ -222,7 +222,8 @@ impl App {
     }
 
     pub fn set_engine_status(&mut self, message: impl Into<String>) {
-        if self.is_engine_game() && self.engine_failure.is_none() {
+        // Startup can finish while the human is selecting a move.
+        if self.is_engine_game() && self.engine_failure.is_none() && self.selected.is_none() {
             self.message = message.into();
         }
     }

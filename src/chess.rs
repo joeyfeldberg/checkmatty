@@ -358,6 +358,11 @@ impl Game {
         self.initial_board.to_string()
     }
 
+    /// Return the recorded position after the given number of plies.
+    pub fn fen_at(&self, ply: usize) -> Option<String> {
+        self.positions.get(ply).map(ToString::to_string)
+    }
+
     /// Return the side whose turn it is.
     pub fn side_to_move(&self) -> Color {
         self.board.side_to_move()
