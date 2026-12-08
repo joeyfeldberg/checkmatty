@@ -33,6 +33,11 @@ internet connection. Choose **Launch last mode** to skip the menu on startup.
 **Club** is the default board and piece set. The Interface tab changes the
 menus and scoresheet and saves your choice for next time.
 
+This dark setup mixes the **Midnight** interface, **Nocturne** board, and
+**Afterimage** pieces.
+
+![Checkmatty in dark mode with cyan and magenta pieces after White plays Nxe5](docs/checkmatty-midnight.png)
+
 For full-resolution pieces, use Kitty, Ghostty, or another terminal that
 supports the Kitty graphics protocol. Run `npm start -- --help` for launch
 options or `cargo run --release` for the Ratatui frontend.
