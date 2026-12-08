@@ -3,9 +3,12 @@
 Terminal chess with animated pixel-art pieces, a live scoresheet, and replay.
 Play locally or against [Maia-3](https://github.com/CSSLab/maia3).
 
-![Checkmatty in dark mode with cyan and magenta pieces after White plays Nxe5](docs/checkmatty-midnight.png)
-
-Shown with the **Midnight** interface, **Nocturne** board, and **Afterimage** pieces.
+<table>
+  <tr>
+    <td width="50%"><img src="docs/checkmatty-midnight.png" alt="Checkmatty in dark mode with cyan and magenta pieces"></td>
+    <td width="50%"><img src="docs/checkmatty.png" alt="Checkmatty with the default Club board and pieces"></td>
+  </tr>
+</table>
 
 ## Quick start
 
@@ -31,11 +34,6 @@ internet connection. Choose **Launch last mode** to skip the menu on startup.
 | `u` | Undo |
 | `?` | Show all controls |
 | `q` | Quit |
-
-**Club** is the default board and piece set. The Interface tab changes the
-menus and scoresheet and saves your choice for next time.
-
-![Checkmatty showing the default Club theme and scoresheet after White castles](docs/checkmatty.png)
 
 For full-resolution pieces, use Kitty, Ghostty, or another terminal that
 supports the Kitty graphics protocol. Run `npm start -- --help` for launch
