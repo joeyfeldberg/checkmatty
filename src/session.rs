@@ -1,5 +1,4 @@
-//! JSON-lines transport for the TypeScript TUI. The Rust reducer is the only
-//! writer of the live game, regardless of which frontend is attached.
+//! JSON-lines transport between the TypeScript TUI and the Rust game state.
 
 use std::{
     io::{self, BufRead, Write},
@@ -15,12 +14,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::{
-    app::{App, Command, EngineSetupState},
+    app::{App, Command, EngineSetupState, Orientation},
     chess::{CastleSide, Color, GameStatus, Piece, Square},
     cli::{Cli, GraphicsMode, HumanColor},
-    render::{Orientation, PRESS_TILE_SIZE, press_piece_atlas},
-    terminal::{GameSession, LoopControl},
-    themes::{Appearance, THEMES, ThemeId},
+    game_session::{GameSession, LoopControl},
+    themes::{self, Appearance, THEMES, TILE_SIZE, ThemeId},
 };
 
 #[derive(Deserialize)]
@@ -327,7 +325,7 @@ pub fn run(cli: &Cli) -> Result<()> {
             continue;
         }
         let (control, changed) = game.advance(request.and_then(Request::command));
-        if control == LoopControl::Exit {
+        if matches!(control, LoopControl::Exit) {
             break;
         }
         if changed {
@@ -344,9 +342,9 @@ pub fn run(cli: &Cli) -> Result<()> {
 
 fn piece_atlas(theme: ThemeId) -> Result<serde_json::Value> {
     let mut encoder = ZlibEncoder::new(Vec::new(), Compression::fast());
-    encoder.write_all(&press_piece_atlas(theme))?;
+    encoder.write_all(&themes::piece_atlas(theme))?;
     Ok(json!({
-        "size": PRESS_TILE_SIZE,
+        "size": TILE_SIZE,
         "data": STANDARD.encode(encoder.finish()?),
     }))
 }

@@ -4,7 +4,7 @@
 //! the grid with nearest-neighbor sampling keeps even single-pixel engravings
 //! legible in the terminal's image protocol.
 
-use crate::render::{PieceKind, Side};
+use crate::chess::{Color as Side, Piece as PieceKind};
 
 const GRID: usize = 48;
 

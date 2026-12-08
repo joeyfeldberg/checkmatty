@@ -1,9 +1,6 @@
 //! Application state and the deterministic input reducer.
 
-use crate::{
-    chess::{ChessGame, ChessMove, Color, GameStatus, MoveError, MoveRecord, Piece, Square},
-    render::Orientation,
-};
+use crate::chess::{ChessGame, ChessMove, Color, GameStatus, MoveError, MoveRecord, Piece, Square};
 
 /// A logical user intent. Terminal key and mouse events are mapped to these
 /// commands before they reach the application state.
@@ -17,7 +14,6 @@ pub enum Command {
     Undo,
     NewGame,
     FlipBoard,
-    ToggleHelp,
     ToggleCoordinates,
     InstallEngine,
     Quit,
@@ -57,6 +53,22 @@ pub struct PendingPromotion {
     pub to: Square,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Orientation {
+    #[default]
+    White,
+    Black,
+}
+
+impl Orientation {
+    const fn flipped(self) -> Self {
+        match self {
+            Self::White => Self::Black,
+            Self::Black => Self::White,
+        }
+    }
+}
+
 /// All mutable state needed by the UI. The chess rules remain owned by
 /// [`ChessGame`], while this type owns interaction state such as selection.
 #[derive(Debug, Clone)]
@@ -67,7 +79,6 @@ pub struct App {
     legal_moves: Vec<ChessMove>,
     promotion: Option<PendingPromotion>,
     orientation: Orientation,
-    help_visible: bool,
     coordinates_visible: bool,
     engine_color: Option<Color>,
     engine_name: Option<String>,
@@ -93,7 +104,6 @@ impl App {
             legal_moves: Vec::new(),
             promotion: None,
             orientation: Orientation::White,
-            help_visible: false,
             coordinates_visible: true,
             engine_color: None,
             engine_name: None,
@@ -150,11 +160,6 @@ impl App {
     #[must_use]
     pub const fn orientation(&self) -> Orientation {
         self.orientation
-    }
-
-    #[must_use]
-    pub const fn help_visible(&self) -> bool {
-        self.help_visible
     }
 
     #[must_use]
@@ -276,14 +281,6 @@ impl App {
         {
             return CommandResult::Continue;
         }
-        if self.help_visible
-            && !matches!(
-                command,
-                Command::Cancel | Command::ToggleHelp | Command::Quit
-            )
-        {
-            return CommandResult::Continue;
-        }
         if self.promotion.is_some()
             && !matches!(
                 command,
@@ -304,7 +301,6 @@ impl App {
             Command::Undo => self.undo(),
             Command::NewGame => self.new_game(),
             Command::FlipBoard => self.orientation = self.orientation.flipped(),
-            Command::ToggleHelp => self.help_visible = !self.help_visible,
             Command::ToggleCoordinates => self.coordinates_visible = !self.coordinates_visible,
             Command::InstallEngine => return CommandResult::Continue,
             Command::Quit => return CommandResult::Quit,
@@ -313,9 +309,6 @@ impl App {
     }
 
     fn move_cursor(&mut self, file_delta: i8, rank_delta: i8) {
-        if self.promotion.is_some() || self.help_visible {
-            return;
-        }
         let (file_delta, rank_delta) = match self.orientation {
             Orientation::White => (file_delta, rank_delta),
             Orientation::Black => (-file_delta, -rank_delta),
@@ -326,9 +319,6 @@ impl App {
     }
 
     fn activate_square(&mut self, square: Square) {
-        if self.promotion.is_some() || self.help_visible {
-            return;
-        }
         self.cursor = square;
         if self.game.is_game_over() {
             self.message = "Game over — press n for a new game".to_owned();
@@ -429,9 +419,7 @@ impl App {
     }
 
     fn cancel(&mut self) {
-        if self.help_visible {
-            self.help_visible = false;
-        } else if self.promotion.take().is_some() {
+        if self.promotion.take().is_some() {
             self.message = "Promotion cancelled".to_owned();
         } else {
             self.clear_selection();

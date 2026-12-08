@@ -1,5 +1,5 @@
 //! Nocturne's pieces are pixel-scale instruments from a moonlit observatory.
-use crate::render::{PieceKind, Side};
+use crate::chess::{Color as Side, Piece as PieceKind};
 
 pub(super) const BOARD: super::BoardPalette = super::BoardPalette {
     light: 0x4e607b,

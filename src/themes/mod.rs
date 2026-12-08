@@ -9,8 +9,8 @@ use clap::ValueEnum;
 use serde::{Deserialize, Serialize};
 
 use crate::{
+    chess::{Color as Side, Piece as PieceKind},
     press_pieces::press_piece_rgba,
-    render::{PieceKind, Side},
 };
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, ValueEnum, Serialize, Deserialize)]
@@ -112,12 +112,27 @@ pub(super) const THEMES: &[Theme] = &[
     },
 ];
 
-impl ThemeId {
-    pub(super) fn paint(self, kind: PieceKind, side: Side, size: u32) -> Vec<u8> {
-        let theme = THEMES
-            .iter()
-            .find(|theme| theme.id == self)
-            .expect("every theme identifier has an entry");
-        (theme.paint)(kind, side, size)
+pub(crate) const TILE_SIZE: u32 = 192;
+
+/// Straight-alpha RGBA tiles for the SDK frontend, white first, then black.
+pub(crate) fn piece_atlas(theme_id: ThemeId) -> Vec<u8> {
+    const KINDS: [PieceKind; 6] = [
+        PieceKind::Pawn,
+        PieceKind::Knight,
+        PieceKind::Bishop,
+        PieceKind::Rook,
+        PieceKind::Queen,
+        PieceKind::King,
+    ];
+    let theme = THEMES
+        .iter()
+        .find(|theme| theme.id == theme_id)
+        .expect("every theme identifier has an entry");
+    let mut atlas = Vec::with_capacity(12 * (TILE_SIZE * TILE_SIZE * 4) as usize);
+    for side in [Side::White, Side::Black] {
+        for kind in KINDS {
+            atlas.extend((theme.paint)(kind, side, TILE_SIZE));
+        }
     }
+    atlas
 }

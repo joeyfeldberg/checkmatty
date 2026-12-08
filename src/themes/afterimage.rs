@@ -1,6 +1,6 @@
 //! Afterimage, a hard-light arcade set drawn on a 48-pixel grid.
 
-use crate::render::{PieceKind, Side};
+use crate::chess::{Color as Side, Piece as PieceKind};
 
 pub(super) const BOARD: super::BoardPalette = super::BoardPalette {
     light: 0x343e5d,

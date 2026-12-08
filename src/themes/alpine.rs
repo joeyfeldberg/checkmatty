@@ -1,7 +1,7 @@
 //! Alpine's froststone and fir-jade pieces. Each facet is an original polygon
 //! on a 48-pixel grid, enlarged with nearest-neighbor sampling.
 
-use crate::render::{PieceKind, Side};
+use crate::chess::{Color as Side, Piece as PieceKind};
 
 use super::BoardPalette;
 

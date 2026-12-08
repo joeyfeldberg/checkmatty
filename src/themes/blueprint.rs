@@ -1,6 +1,6 @@
 //! Blueprint, a drafting-table board and machine-cut enamel pixel pieces.
 
-use crate::render::{PieceKind, Side};
+use crate::chess::{Color as Side, Piece as PieceKind};
 
 pub(super) const BOARD: super::BoardPalette = super::BoardPalette {
     light: 0x547694,
