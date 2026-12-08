@@ -7,6 +7,7 @@ import { test } from "node:test"
 import { createTestApp } from "tui"
 import { createChessApp } from "./app.ts"
 import type { Request, Snapshot } from "./model.ts"
+import type { MotionStyle } from "./motion.ts"
 import { readPreferences, writePreferences, type Preferences } from "./preferences.ts"
 
 const moves: Request[] = [
@@ -42,10 +43,11 @@ function session(requests: Request[], flags: string[] = [], dataDir?: string): S
 const states = session(moves)
 const [initial, selected, e4, , e5, , nf3, flipped, undone] = states
 
-function open(snapshot: Snapshot, columns = 80, rows = 24, graphics = false) {
+function open(snapshot: Snapshot, columns = 80, rows = 24, graphics = false, motion?: MotionStyle) {
   const requests: Request[] = []
   let stopped = false
-  const controller = createChessApp((request) => requests.push(request), () => { stopped = true })
+  const controller = createChessApp((request) => requests.push(request), () => { stopped = true },
+    false, false, motion ? { preferences: { startup: "menu", motion }, showMenu: false, save() {} } : undefined)
   controller.update({ ...snapshot, themes: initial.themes, pieceAtlas: initial.pieceAtlas })
   const app = createTestApp({ ...controller.options, columns, rows, graphics })
   return { app, controller, requests, stopped: () => stopped }
@@ -168,6 +170,74 @@ test("the SDK animates piece travel and respects immediate moves", () => {
   assert.notDeepEqual(animated.app.screen(), immediate.app.screen())
   animated.app.advance(360)
   assert.deepEqual(animated.app.screen(), immediate.app.screen())
+})
+
+test("Letterpress adds endpoint ink in both renderers and settles to the standard board", () => {
+  for (const graphics of [false, true]) {
+    const standard = open(initial, 160, 56, graphics)
+    const letterpress = open(initial, 160, 56, graphics, "letterpress")
+    const off = open(initial, 160, 56, graphics, "off")
+    const forcedOff = open(initial, 160, 56, graphics, "letterpress")
+    for (const view of [standard, letterpress, off, forcedOff]) {
+      view.controller.update(view === forcedOff ? { ...e4, animate: false } : e4)
+      view.app.resize(160, 56)
+    }
+    const tile = (app: typeof standard.app, row: number) => Array.from({ length: 72 }, (_, i) => {
+      const { bg, text } = app.cell(106 + i % 12, row + Math.floor(i / 12))
+      return { bg, text }
+    })
+    assert.deepEqual(off.app.screen(), forcedOff.app.screen())
+    assert.notDeepEqual(letterpress.app.screen(), off.app.screen())
+
+    standard.app.advance(48)
+    letterpress.app.advance(48)
+    assert.notDeepEqual(tile(letterpress.app, 39), tile(standard.app, 39))
+    standard.app.advance(104)
+    letterpress.app.advance(104)
+    assert.notDeepEqual(tile(letterpress.app, 27), tile(standard.app, 27))
+    letterpress.app.advance(200)
+    assert.deepEqual(letterpress.app.screen(), off.app.screen())
+    assert.deepEqual(tile(letterpress.app, 27), tile(off.app, 27))
+    assert.deepEqual(tile(letterpress.app, 39), tile(off.app, 39))
+
+    letterpress.controller.update(initial)
+    letterpress.controller.update(e4)
+    letterpress.app.resize(160, 56)
+    letterpress.app.advance(152)
+    letterpress.controller.update(e5)
+    letterpress.app.resize(160, 56)
+    off.controller.update(e5)
+    off.app.resize(160, 56)
+    assert.deepEqual(tile(letterpress.app, 27), tile(off.app, 27))
+  }
+})
+
+test("the Motion tab saves an explicit Letterpress or Off preference", (context) => {
+  const directory = mkdtempSync(join(tmpdir(), "checkmatty-motion-"))
+  context.after(() => rmSync(directory, { recursive: true, force: true }))
+  const path = join(directory, "settings.json")
+  const requests: Request[] = []
+  const create = () => {
+    const controller = createChessApp((request) => requests.push(request), () => {}, false, false, {
+      preferences: readPreferences(path), showMenu: false, save: (prefs) => writePreferences(path, prefs),
+    })
+    controller.update(initial)
+    const app = createTestApp({ ...controller.options, columns: 100, rows: 30 })
+    app.press("t")
+    app.press("shift+tab")
+    return app
+  }
+  const app = create()
+  assert.ok(app.find("✓ Standard"))
+  app.press("down")
+  app.press("enter")
+  assert.equal(readPreferences(path).motion, "letterpress")
+  assert.ok(create().find("✓ Letterpress"))
+  app.press("down")
+  app.press("enter")
+  assert.equal(readPreferences(path).motion, "off")
+  assert.ok(create().find("✓ Off"))
+  assert.deepEqual(requests, [])
 })
 
 test("en passant lands its impression at contact and reverses the capture during review", () => {

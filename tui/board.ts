@@ -1,7 +1,7 @@
 import { inflateSync } from "node:zlib"
 import { createImage, drawImage, paint, setCell, text, type Frame, type Image, type Rect } from "tui"
 import { files, glyphs, squareAt, squareCoords, type BoardPalette, type Piece, type Position, type Snapshot } from "./model.ts"
-import { routeAt, unit, type MoveMotion } from "./motion.ts"
+import { landingInk, routeAt, unit, type MoveMotion } from "./motion.ts"
 import { color, hex, ink, legibleInk, mixInk, type InterfaceInk } from "./palette.ts"
 
 export interface BoardArea {
@@ -95,7 +95,7 @@ export function drawBoard(frame: Frame, board: BoardArea, view: BoardView) {
         : live && state.selected === square ? palette.selected[tone]
           : tiles[tone]
       if (motion && contact && (square === arrival || square === capture?.square)) {
-        background = mixInk(background, accent, motion.impression * 0.25)
+        background = mixInk(background, accent, motion.impression * (motion.cue.letterpress ? 0.12 : 0.25))
       }
       if (motion && square === checkedKing) {
         const hold = 1 - unit((motion.time - motion.cue.contact) / 155)
@@ -105,11 +105,6 @@ export function drawBoard(frame: Frame, board: BoardArea, view: BoardView) {
       const rect = { x: x + column * tileWidth, y: y + row * tileHeight, columns: tileWidth, rows: tileHeight }
       const inverse = monochrome && tone === 1
       paint(frame, rect, { bg: hex(background), inverse })
-      if (!position.pieces.has(square) && targets.has(square)) {
-        text(frame, rect.x + Math.floor((tileWidth - 1) / 2), rect.y + Math.floor(tileHeight / 2),
-          targets.get(square) ? "×" : "·",
-          { fg: targetInk(column, row, background), bg: hex(background), bold: true, inverse }, rect)
-      }
     }
   }
 
@@ -118,9 +113,11 @@ export function drawBoard(frame: Frame, board: BoardArea, view: BoardView) {
     colors[Math.floor((row - y) / tileHeight) * 8 + Math.floor((column - x) / tileWidth)]
   const backgroundAt = (column: number, row: number) =>
     wake.get(row * frame.cells.columns + column) ?? baseAt(column, row)
-  const wash = (column: number, row: number, opacity: number) => {
+  const wash = (column: number, row: number, opacity: number, pigment?: number) => {
     if (column < x || column >= x + columns || row < y || row >= y + rows) return
-    const bg = mixInk(baseAt(column, row), accent, opacity)
+    const base = baseAt(column, row)
+    const bg = mixInk(base, pigment === undefined ? accent : legibleInk(pigment, base), opacity)
+    if (bg === base && pigment !== undefined) return
     wake.set(row * frame.cells.columns + column, bg)
     paint(frame, { x: column, y: row, columns: 1, rows: 1 }, { bg: hex(bg) })
   }
@@ -143,6 +140,21 @@ export function drawBoard(frame: Frame, board: BoardArea, view: BoardView) {
       }
     }
   }
+  if (motion?.cue.letterpress) {
+    drawLetterpress(board, motion, state.flipped, atlas,
+      (column, row, opacity, pigment = accent) => wash(column, row, opacity, pigment))
+  }
+  for (const [square, captureTarget] of targets) {
+    if (position.pieces.has(square)) continue
+    const [column, row] = squareCoords(square, state.flipped)
+    const cx = x + column * tileWidth + Math.floor((tileWidth - 1) / 2)
+    const cy = y + row * tileHeight + Math.floor(tileHeight / 2)
+    const background = backgroundAt(cx, cy)
+    text(frame, cx, cy, captureTarget ? "×" : "·", {
+      fg: targetInk(column, row, background), bg: hex(background),
+      bold: true, inverse: monochrome && (column + row) % 2 === 1,
+    })
+  }
 
   const draw = (piece: Piece, column: number, row: number) => {
     const rect = {
@@ -151,7 +163,7 @@ export function drawBoard(frame: Frame, board: BoardArea, view: BoardView) {
       columns: tileWidth,
       rows: tileHeight,
     }
-    const index = "pnbrqk".indexOf(piece.kind) + (piece.side === "b" ? 6 : 0)
+    const index = pieceIndex(piece)
     if (native && atlas) {
       drawAtlasPiece(frame, rect, atlas, index, backgroundAt)
     } else if (raster && atlas) {
@@ -185,21 +197,23 @@ export function drawBoard(frame: Frame, board: BoardArea, view: BoardView) {
     const top = y + r * tileHeight
     const right = left + tileWidth - 1
     const bottom = top + tileHeight - 1
-    const background = colors[r * 8 + c]
     const pigment = kind === "cursor" ? color(ink.carbon) : accent
-    const style = {
-      fg: kind === "capture" ? targetInk(c, r, background) : hex(legibleInk(pigment, background)),
-      bg: hex(background),
-      inverse: monochrome && (r + c) % 2 === 1,
-      bold: kind === "arrival" || kind === "check",
+    const markCell = (column: number, row: number, glyph: string) => {
+      const background = motion?.cue.letterpress ? backgroundAt(column, row) : colors[r * 8 + c]
+      text(frame, column, row, glyph, {
+        fg: kind === "capture" ? targetInk(c, r, background) : hex(legibleInk(pigment, background)),
+        bg: hex(background),
+        inverse: monochrome && (r + c) % 2 === 1,
+        bold: kind === "arrival" || kind === "check",
+      })
     }
     if (kind === "origin") {
-      text(frame, left, bottom, "╵", style)
+      markCell(left, bottom, "╵")
     } else if (kind === "arrival") {
-      text(frame, right, bottom, "┘", style)
+      markCell(right, bottom, "┘")
     } else {
-      text(frame, left, top, kind === "capture" ? "[" : "┌", style)
-      text(frame, right, bottom, kind === "capture" ? "]" : "┘", style)
+      markCell(left, top, kind === "capture" ? "[" : "┌")
+      markCell(right, bottom, kind === "capture" ? "]" : "┘")
     }
   }
   if (origin) mark(origin, "origin")
@@ -208,7 +222,7 @@ export function drawBoard(frame: Frame, board: BoardArea, view: BoardView) {
   }
   if (live) mark(state.cursor, "cursor")
   if (arrival) mark(arrival, "arrival")
-  if (motion && contact && arrival && motion.impression > 0.08 && tileWidth >= 4 && tileHeight >= 2) {
+  if (motion && !motion.cue.letterpress && contact && arrival && motion.impression > 0.08 && tileWidth >= 4 && tileHeight >= 2) {
     const [column, row] = squareCoords(arrival, state.flipped)
     const bg = colors[row * 8 + column]
     const fg = hex(mixInk(bg, legibleInk(accent, bg), motion.impression * 0.8))
@@ -234,11 +248,11 @@ export function drawBoard(frame: Frame, board: BoardArea, view: BoardView) {
   }
 }
 
-function drawAtlasPiece(
-  frame: Frame, rect: Rect, atlas: PieceAtlas, index: number,
-  backgroundAt: (x: number, y: number) => number,
-) {
-  const { columns, rows } = rect
+function pieceIndex(piece: Piece) {
+  return "pnbrqk".indexOf(piece.kind) + (piece.side === "b" ? 6 : 0)
+}
+
+function atlasCoverage(atlas: PieceAtlas, index: number, columns: number, rows: number) {
   const key = `${index}:${columns}:${rows}`
   let coverage = atlas.coverage.get(key)
   if (!coverage) {
@@ -254,6 +268,82 @@ function drawAtlasPiece(
     }
     atlas.coverage.set(key, coverage)
   }
+  return coverage
+}
+
+function drawLetterpress(
+  board: BoardArea, motion: MoveMotion, flipped: boolean, atlas: PieceAtlas | null,
+  ink: (x: number, y: number, opacity: number, pigment?: number) => void,
+) {
+  const { x, y, tileWidth, tileHeight } = board
+  if (tileWidth < 3) return
+  const roomy = tileWidth >= 6 && tileHeight >= 3
+  const origin = (square: string) => {
+    const [column, row] = squareCoords(square, flipped)
+    return [x + column * tileWidth, y + row * tileHeight] as const
+  }
+  const stamp = (square: string, u: number, v: number, opacity: number, pigment?: number) => {
+    const [left, top] = origin(square)
+    ink(left + Math.round(u * (tileWidth - 1)), top + Math.round(v * (tileHeight - 1)), opacity, pigment)
+  }
+
+  for (const route of motion.cue.routes) {
+    const age = motion.time - route.delay
+    if (age >= 0 && age < 90) {
+      const opacity = 0.25 * (1 - age / 90)
+      if (atlas && roomy) {
+        const [left, top] = origin(route.from)
+        const coverage = atlasCoverage(atlas, pieceIndex(route.piece), tileWidth, tileHeight)
+        for (let row = 0; row < tileHeight; row++) {
+          for (let column = 0; column < tileWidth; column++) {
+            if (coverage[row * tileWidth + column]) ink(left + column, top + row, opacity)
+          }
+        }
+      } else {
+        stamp(route.from, 0.4, 0.7, opacity)
+        stamp(route.from, 0.6, 0.7, opacity)
+      }
+    }
+
+    const landing = landingInk(age - route.duration)
+    if (!landing) continue
+    for (const side of [-1, 1]) {
+      const u = 0.5 + side * (0.18 + 0.30 * landing.spread)
+      const bottom = 0.68 + 0.30 * landing.spread
+      stamp(route.to, u, bottom, landing.opacity)
+      if (roomy) {
+        const top = 0.62 - 0.6 * landing.spread
+        stamp(route.to, u, top, landing.opacity)
+        stamp(route.to, u - side * 0.16, top, landing.opacity * 0.68)
+        stamp(route.to, u - side * 0.16, bottom, landing.opacity * 0.68)
+      }
+    }
+  }
+
+  const contactAge = motion.time - motion.cue.contact
+  const capture = motion.cue.capture
+  if (capture && contactAge >= 0 && contactAge < 100 && roomy) {
+    const scatter = 0.22 + 0.2 * unit(contactAge / 68)
+    const opacity = 0.36 * (1 - contactAge / 100)
+    for (const offset of [-scatter, scatter]) {
+      stamp(capture.square, 0.5 + offset, 0.38, opacity)
+      stamp(capture.square, 0.5 + offset * 0.45, 0.5 + offset, opacity)
+    }
+  }
+  const crown = motion.cue.promotion && landingInk(contactAge - 30)
+  if (crown && roomy) {
+    const inset = 0.25 - 0.17 * crown.spread
+    stamp(motion.cue.move.to, inset, 0.22, crown.opacity, 0xd4a653)
+    stamp(motion.cue.move.to, 1 - inset, 0.22, crown.opacity, 0xd4a653)
+  }
+}
+
+function drawAtlasPiece(
+  frame: Frame, rect: Rect, atlas: PieceAtlas, index: number,
+  backgroundAt: (x: number, y: number) => number,
+) {
+  const { columns, rows } = rect
+  const coverage = atlasCoverage(atlas, index, columns, rows)
   const { cells } = frame
   const transparent: [number, number, number, number][] = []
   for (let row = 0; row < rows; row++) {

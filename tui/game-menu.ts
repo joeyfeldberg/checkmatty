@@ -54,7 +54,7 @@ export function menuRows(menu: GameMenu, preferences: Preferences): MenuRow[] {
     action: "startup", label: preferences.startup === "menu" ? "Launch to main menu" : "Launch last mode",
     detail: preferences.lastGame ? `Last played · ${gameLabel(preferences.lastGame)}` : "Choose what opens at launch",
   })
-  rows.push({ action: "themes", label: "Appearance", detail: "Board, pieces, and interface" })
+  rows.push({ action: "themes", label: "Appearance", detail: "Themes and motion" })
   return rows
 }
 

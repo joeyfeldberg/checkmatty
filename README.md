@@ -29,7 +29,7 @@ internet connection. Choose **Launch last mode** to skip the menu on startup.
 | --- | --- |
 | Click or arrows + `Enter` | Select a piece or destination |
 | `m` / `Esc` | Open the main menu / resume |
-| `t` | Mix board, piece, and interface themes |
+| `t` | Themes and motion |
 | Click a move or press `[` / `]` | Review the game |
 | `u` | Undo |
 | `?` | Show all controls |

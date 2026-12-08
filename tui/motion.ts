@@ -1,5 +1,13 @@
 import { parsePosition, squareCoords, type JournalMove, type Piece } from "./model.ts"
 
+export const motionStyles = [
+  { id: "standard", name: "Standard" },
+  { id: "letterpress", name: "Letterpress" },
+  { id: "off", name: "Off" },
+] as const
+
+export type MotionStyle = (typeof motionStyles)[number]["id"]
+
 interface Route {
   piece: Piece
   from: string
@@ -21,6 +29,8 @@ export interface MoveCue {
   contact: number
   duration: number
   move: JournalMove
+  letterpress: boolean
+  promotion: boolean
 }
 
 export interface MoveMotion {
@@ -30,7 +40,10 @@ export interface MoveMotion {
   printing: number
 }
 
-export function moveCue(move: JournalMove, beforeFen: string, forward: boolean): MoveCue | null {
+export function moveCue(
+  move: JournalMove, beforeFen: string, forward: boolean, style: MotionStyle = "standard",
+): MoveCue | null {
+  if (style === "off") return null
   const before = parsePosition(beforeFen)
   const source = forward ? before : parsePosition(move.fen)
   const piece = source.pieces.get(forward ? move.from : move.to)
@@ -58,7 +71,17 @@ export function moveCue(move: JournalMove, beforeFen: string, forward: boolean):
   const victim = move.captureSquare ? before.pieces.get(move.captureSquare) : undefined
   const capture = victim && move.captureSquare ? { square: move.captureSquare, piece: victim } : undefined
   const contact = Math.max(...routes.map((actor) => actor.delay + actor.duration))
-  return { routes, capture, contact, duration: contact + (move.check ? 155 : 110), forward, move }
+  const letterpress = style === "letterpress" && forward
+  const promotion = letterpress && piece.kind === "p" && /[18]$/.test(move.to)
+  const settle = move.check ? 155 : promotion ? 150 : letterpress ? 120 : 110
+  return { routes, capture, contact, duration: contact + settle, forward, move, letterpress, promotion }
+}
+
+export function landingInk(age: number) {
+  if (age < 0 || age >= 120) return null
+  const spread = unit(age / 65)
+  const opacity = 0.42 * unit(age / 22) * (1 - unit((age - 65) / 55))
+  return { spread, opacity }
 }
 
 export function motionAt(cue: MoveCue, time: number): MoveMotion | null {

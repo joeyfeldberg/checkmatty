@@ -3,7 +3,7 @@ import { appearanceParts, type AppearancePart, type ThemePicker } from "./appear
 import { loadAtlas, type PieceAtlas } from "./board.ts"
 import { menuRows, type GameMenu, type MenuAction } from "./game-menu.ts"
 import { pgn, squareAt, type Direction, type GameChoice, type JournalMove, type Promotion, type Request, type SavedGame, type Snapshot, type Theme } from "./model.ts"
-import { motionAt, moveCue, type MoveCue } from "./motion.ts"
+import { motionAt, motionStyles, moveCue, type MoveCue } from "./motion.ts"
 import { interfaceThemes } from "./palette.ts"
 import type { Preferences } from "./preferences.ts"
 import { displayedPosition, render, type Dialog, type HitAction, type Surface } from "./view.ts"
@@ -52,6 +52,8 @@ export function createChessApp(
   let rememberPendingGame = false
 
   const currentInterface = () => preferences.interfaceTheme ?? interfaceThemes[0].id
+  const currentMotion = () => preferences.motion ?? motionStyles[0].id
+  const animationsEnabled = () => snapshot?.animate && !monochrome && currentMotion() !== "off"
   const dialog = (): Dialog | null => {
     if (localDialog === "appearance") return localDialog
     return menu ? null : snapshot?.setup ? "setup" : snapshot?.promotion ? "promotion" : localDialog
@@ -165,7 +167,7 @@ export function createChessApp(
   }
 
   function beginCue(move?: JournalMove, before?: string, forward = true) {
-    cue = snapshot?.animate && !monochrome && move && before ? moveCue(move, before, forward) : null
+    cue = animationsEnabled() && move && before ? moveCue(move, before, forward, currentMotion()) : null
     cueStart = null
   }
 
@@ -173,7 +175,7 @@ export function createChessApp(
     const previous = snapshot
     snapshot = next
     if (!next.selected) selection = null
-    else if (next.animate && !monochrome && next.selected !== previous?.selected) selection = { start: null }
+    else if (animationsEnabled() && next.selected !== previous?.selected) selection = { start: null }
     if (next.themes) themes = next.themes
     if (next.pieceAtlas && !atlases.has(next.appearance.pieces)) {
       const atlas = loadAtlas(next.pieceAtlas)
@@ -271,10 +273,15 @@ export function createChessApp(
     if (!error) send(request)
   }
 
+  function choicesFor(part: AppearancePart): readonly { id: string }[] {
+    if (part === "interface") return interfaceThemes
+    if (part === "motion") return motionStyles
+    return themes
+  }
+
   function focusPart(part: AppearancePart) {
-    const choices = part === "interface" ? interfaceThemes : themes
-    const selected = part === "interface" ? currentInterface() : snapshot?.appearance[part]
-    themePicker = { part, index: Math.max(0, choices.findIndex((theme) => theme.id === selected)) }
+    const selected = part === "motion" ? currentMotion() : part === "interface" ? currentInterface() : snapshot?.appearance[part]
+    themePicker = { part, index: Math.max(0, choicesFor(part).findIndex((theme) => theme.id === selected)) }
   }
 
   function openThemes() {
@@ -284,6 +291,13 @@ export function createChessApp(
   }
 
   function chooseTheme(index: number) {
+    if (themePicker.part === "motion") {
+      const style = motionStyles[index]
+      if (!style) return
+      themePicker.index = index
+      if (style.id !== currentMotion()) save({ ...preferences, motion: style.id })
+      return
+    }
     if (themePicker.part === "interface") {
       const theme = interfaceThemes[index]
       if (!theme) return
@@ -404,7 +418,7 @@ export function createChessApp(
         focusPart(appearanceParts[next])
       } else if (input === "up" || input === "down" || input === "j" || input === "k") {
         const delta = input === "up" || input === "k" ? -1 : 1
-        const count = themePicker.part === "interface" ? interfaceThemes.length : themes.length
+        const count = choicesFor(themePicker.part).length
         themePicker.index = (themePicker.index + delta + count) % count
       } else if (input === "enter" || input === " ") chooseTheme(themePicker.index)
       else return false
@@ -504,6 +518,7 @@ export function createChessApp(
         atlas: snapshot ? atlases.get(snapshot.appearance.pieces) ?? null : null,
         themes, themePicker, menu, preferences,
         interfaceTheme: currentInterface(),
+        motionStyle: currentMotion(),
         journal, replay, playing, dialog: openDialog, notice, error, monochrome, motion, selectionTime,
       })
     },
