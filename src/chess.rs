@@ -31,9 +31,6 @@ pub struct ColoredPiece {
     pub piece: Piece,
 }
 
-/// Backwards-friendly name for a piece found on the board.
-pub type BoardPiece = ColoredPiece;
-
 /// A move in conventional long algebraic form.
 ///
 /// Castling uses the square where the king finishes (`e1g1`, for example),
@@ -57,11 +54,6 @@ impl Move {
             to,
             promotion,
         }
-    }
-
-    /// Return whether this move includes a promotion choice.
-    pub const fn is_promotion(self) -> bool {
-        self.promotion.is_some()
     }
 }
 
@@ -188,15 +180,6 @@ impl GameStatus {
             self,
             Self::Checkmate { .. } | Self::Stalemate | Self::Draw { .. }
         )
-    }
-
-    /// Return the winning side, if this is checkmate.
-    pub const fn winner(self) -> Option<Color> {
-        if let Self::Checkmate { winner } = self {
-            Some(winner)
-        } else {
-            None
-        }
     }
 }
 
@@ -641,11 +624,6 @@ impl Game {
         self.board.halfmove_clock()
     }
 
-    /// Return the FEN fullmove number.
-    pub fn fullmove_number(&self) -> u16 {
-        self.board.fullmove_number()
-    }
-
     /// Return remaining plies before the fifty-move rule threshold.
     pub fn plies_until_fifty_move_rule(&self) -> u8 {
         100_u8.saturating_sub(self.halfmove_clock())
@@ -674,14 +652,6 @@ impl Game {
             CastleSide::Kingside => rights.kingside,
             CastleSide::Queenside => rights.queenside,
         }
-    }
-
-    /// Return the engine's incremental hash for cache invalidation.
-    ///
-    /// This excludes the move counters. Use [`Game::repetition_count`] rather
-    /// than comparing hashes to adjudicate repetition.
-    pub fn position_hash(&self) -> u64 {
-        self.board.hash()
     }
 }
 

@@ -83,7 +83,6 @@ export interface Position {
   fen: string
   pieces: Map<string, Piece>
   turn: Side
-  move: number
 }
 
 export const glyphs: Record<Side, Record<Kind, string>> = {
@@ -95,7 +94,7 @@ export const names: Record<Kind, string> = {
 }
 
 export function parsePosition(fen: string): Position {
-  const [placement, turn, , , , move] = fen.split(" ")
+  const [placement, turn] = fen.split(" ")
   const pieces = new Map<string, Piece>()
   for (const [row, rank] of placement.split("/").entries()) {
     let file = 0
@@ -108,7 +107,7 @@ export function parsePosition(fen: string): Position {
       }
     }
   }
-  return { fen, pieces, turn: turn === "b" ? "b" : "w", move: Number(move) }
+  return { fen, pieces, turn: turn === "b" ? "b" : "w" }
 }
 
 export function squareAt(column: number, row: number, flipped: boolean): string {

@@ -245,7 +245,7 @@ function player(painter: Painter, x: number, y: number, columns: number, side: S
 function broadside(painter: Painter, rail: Rect, view: Edition, hits: Hit[]) {
   const { frame, ink, text } = painter
   const { x, y, columns } = rail
-  const { snapshot, position, replay, journal, move, ply } = view
+  const { snapshot, replay, journal, move, ply } = view
   const live = replay === null
   masthead(painter, x, y, rail)
   rule(painter, x, y + 1, columns, ink.carbon)
