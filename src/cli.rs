@@ -4,7 +4,7 @@ use crate::themes::ThemeId;
 use clap::{Parser, ValueEnum};
 
 #[derive(Debug, Clone, Parser)]
-#[command(author, version, about)]
+#[command(name = "checkmatty", bin_name = "checkmatty", author, version, about)]
 pub struct Cli {
     /// Run the game session over JSON lines for the SDK frontend.
     #[arg(long, hide = true)]
