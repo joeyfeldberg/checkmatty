@@ -3,7 +3,7 @@ import { createInterface } from "node:readline"
 import { fileURLToPath } from "node:url"
 import { colorDepthOf, runApp } from "tui"
 import { createChessApp } from "./app.ts"
-import { probeOrcaGraphics } from "./graphics.ts"
+import { probeKittyGraphics } from "./graphics.ts"
 import type { Snapshot } from "./model.ts"
 import { preferencesPath, readPreferences, writePreferences } from "./preferences.ts"
 
@@ -24,21 +24,18 @@ if (args.some((arg) => ["-h", "--help", "-V", "--version"].includes(arg))) {
   console.error("Checkmatty needs an interactive terminal.")
   process.exitCode = 1
 } else {
-  const direct = colorDepth !== "none" && !process.env.TMUX && !process.env.TERM?.startsWith("screen")
   const wantsImages = graphics === "auto" || graphics === "kitty"
-  const sdkImages = direct && (process.env.TERM === "xterm-kitty" || process.env.TERM === "xterm-ghostty")
-  const orca = process.env.TERM_PROGRAM?.toLowerCase() === "orca" || !!process.env.ORCA_TERMINAL_HANDLE
-  const orcaImages = wantsImages && direct && orca && !sdkImages
-    && await probeOrcaGraphics(process.stdin, process.stdout)
-  if (graphics === "kitty" && !sdkImages && !orcaImages) {
+  const nativeGraphics = wantsImages && colorDepth !== "none"
+    && await probeKittyGraphics(process.stdin, process.stdout)
+  if (graphics === "kitty" && !nativeGraphics) {
     console.error("Kitty graphics need a compatible terminal with inline images enabled. Try --graphics auto for the portable board.")
     process.exitCode = 1
   } else {
-    await run(sdkImages || orcaImages, orcaImages)
+    await run(nativeGraphics)
   }
 }
 
-async function run(nativeGraphics: boolean, orcaImages: boolean) {
+async function run(nativeGraphics: boolean) {
   const path = preferencesPath()
   const preferences = readPreferences(path)
   const engineArgument = args.findIndex((arg) => arg === "--engine" || arg.startsWith("--engine="))
@@ -55,7 +52,7 @@ async function run(nativeGraphics: boolean, orcaImages: boolean) {
     },
     () => app.stop(),
     colors === "none",
-    orcaImages,
+    nativeGraphics,
     {
       preferences,
       showMenu: engineArgument < 0 && !lastGame,

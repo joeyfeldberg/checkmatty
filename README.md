@@ -38,8 +38,8 @@ the menu on startup.
 | `?` | Show all controls |
 | `q` | Quit |
 
-For full-resolution pieces, use Kitty, Ghostty, or another terminal that
-supports the Kitty graphics protocol. Run `checkmatty --help` for launch options.
+Full-resolution pieces require Kitty graphics with Unicode placeholders.
+Run `checkmatty --help` for launch options.
 
 Built with [TUI SDK](https://tui-sdk.dev/docs). Maia-3 is installed separately and
 licensed under [AGPL-3.0](https://github.com/CSSLab/maia3/blob/main/LICENSE).

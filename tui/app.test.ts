@@ -47,9 +47,9 @@ function open(snapshot: Snapshot, columns = 80, rows = 24, graphics = false, mot
   const requests: Request[] = []
   let stopped = false
   const controller = createChessApp((request) => requests.push(request), () => { stopped = true },
-    false, false, motion ? { preferences: { startup: "menu", motion }, showMenu: false, save() {} } : undefined)
+    false, graphics, motion ? { preferences: { startup: "menu", motion }, showMenu: false, save() {} } : undefined)
   controller.update({ ...snapshot, themes: initial.themes, pieceAtlas: initial.pieceAtlas })
-  const app = createTestApp({ ...controller.options, columns, rows, graphics })
+  const app = createTestApp({ ...controller.options, columns, rows })
   return { app, controller, requests, stopped: () => stopped }
 }
 

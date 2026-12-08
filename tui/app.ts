@@ -26,7 +26,7 @@ interface StartupOptions {
 }
 
 export function createChessApp(
-  send: (request: Request) => void, quit: () => void, monochrome = false, orcaImages = false,
+  send: (request: Request) => void, quit: () => void, monochrome = false, nativeGraphics?: boolean,
   startup?: StartupOptions,
 ) {
   let snapshot: Snapshot | null = null
@@ -493,8 +493,7 @@ export function createChessApp(
     mouse: true,
     keys,
     view(frame) {
-      // The SDK's environment allowlist misses Orca even when its live query succeeds.
-      if (orcaImages) frame.graphics = true
+      if (nativeGraphics !== undefined) frame.graphics = nativeGraphics
       const openDialog = dialog()
       const size = `${frame.rect.columns}×${frame.rect.rows}`
       if (openDialog || menu || (frameSize && frameSize !== size)) {
