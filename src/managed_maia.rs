@@ -101,11 +101,6 @@ impl ManagedMaiaConfig {
         self
     }
 
-    #[must_use]
-    pub fn data_root(&self) -> &Path {
-        &self.data_root
-    }
-
     /// Return a complete installed runtime, if this pinned version is ready.
     pub fn discover(&self) -> io::Result<Option<ManagedMaia>> {
         let installation = self.installation();
@@ -170,11 +165,6 @@ impl ManagedMaia {
         }
     }
 
-    /// Discover the pinned managed engine using platform defaults.
-    pub fn discover() -> io::Result<Option<Self>> {
-        ManagedMaiaConfig::from_environment()?.discover()
-    }
-
     #[must_use]
     pub fn command(&self) -> &Path {
         &self.uci_command
@@ -201,11 +191,6 @@ impl ManagedMaia {
     #[must_use]
     pub fn environment(&self) -> &[(OsString, OsString)] {
         &self.environment
-    }
-
-    #[must_use]
-    pub fn data_root(&self) -> &Path {
-        &self.data_root
     }
 
     #[must_use]
@@ -274,11 +259,6 @@ pub struct ManagedMaiaInstaller {
 }
 
 impl ManagedMaiaInstaller {
-    /// Start installation using platform defaults and environment overrides.
-    pub fn start() -> io::Result<Self> {
-        Self::start_with_config(ManagedMaiaConfig::from_environment()?)
-    }
-
     /// Start installation with explicit paths. No network or process work is
     /// performed on the caller's thread.
     pub fn start_with_config(config: ManagedMaiaConfig) -> io::Result<Self> {
