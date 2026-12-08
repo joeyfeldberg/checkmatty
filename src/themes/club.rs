@@ -1,6 +1,6 @@
 //! Club's porcelain and graphite Staunton pieces, drawn on a 48-pixel grid.
 
-use crate::render::{PieceKind, Side};
+use crate::chess::{Color as Side, Piece as PieceKind};
 
 use super::BoardPalette;
 

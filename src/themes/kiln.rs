@@ -1,6 +1,6 @@
 //! A fired-clay board with hand-cut glazed ceramic pieces.
 
-use crate::render::{PieceKind, Side};
+use crate::chess::{Color as Side, Piece as PieceKind};
 
 pub(super) const BOARD: super::BoardPalette = super::BoardPalette {
     light: 0xe9d7af,

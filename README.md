@@ -36,8 +36,7 @@ internet connection. Choose **Launch last mode** to skip the menu on startup.
 | `q` | Quit |
 
 For full-resolution pieces, use Kitty, Ghostty, or another terminal that
-supports the Kitty graphics protocol. Run `npm start -- --help` for launch
-options or `cargo run --release` for the Ratatui frontend.
+supports the Kitty graphics protocol. Run `npm start -- --help` for launch options.
 
 Built with [TUI SDK](https://tui-sdk.dev/docs). Maia-3 is installed separately and
 licensed under [AGPL-3.0](https://github.com/CSSLab/maia3/blob/main/LICENSE).

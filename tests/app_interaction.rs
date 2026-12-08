@@ -1,7 +1,9 @@
 use chess_tui::{
-    app::{App, Command, CommandResult, EngineMoveError, EngineSetupState, PendingPromotion},
+    app::{
+        App, Command, CommandResult, EngineMoveError, EngineSetupState, Orientation,
+        PendingPromotion,
+    },
     chess::{ChessMove, Color, GameStatus, Piece, Square},
-    render::Orientation,
 };
 use pretty_assertions::assert_eq;
 
@@ -163,34 +165,15 @@ fn undo_and_new_game_restore_play_state_without_resetting_view_preferences() {
 }
 
 #[test]
-fn help_coordinates_flip_cancel_and_quit_are_reduced_deterministically() {
+fn coordinates_flip_cancel_and_quit_are_reduced_deterministically() {
     let mut app = App::new();
-    assert!(!app.help_visible());
     assert!(app.coordinates_visible());
     assert_eq!(app.orientation(), Orientation::White);
 
-    app.dispatch(Command::ToggleHelp);
-    assert!(app.help_visible());
-    let cursor_under_help = app.cursor();
-    let orientation_under_help = app.orientation();
-    let coordinates_under_help = app.coordinates_visible();
-    app.dispatch(Command::ActivateSquare(Square::A8));
-    assert_eq!(app.cursor(), cursor_under_help);
-    assert_eq!(app.selected(), None);
-    app.dispatch(Command::MoveCursor {
-        file_delta: 1,
-        rank_delta: 0,
-    });
-    app.dispatch(Command::FlipBoard);
-    app.dispatch(Command::ToggleCoordinates);
-    app.dispatch(Command::NewGame);
-    app.dispatch(Command::Undo);
-    assert_eq!(app.cursor(), cursor_under_help);
-    assert_eq!(app.orientation(), orientation_under_help);
-    assert_eq!(app.coordinates_visible(), coordinates_under_help);
-
+    app.dispatch(Command::ActivateSquare(Square::E2));
+    assert_eq!(app.selected(), Some(Square::E2));
     app.dispatch(Command::Cancel);
-    assert!(!app.help_visible());
+    assert_eq!(app.selected(), None);
 
     app.dispatch(Command::ToggleCoordinates);
     assert!(!app.coordinates_visible());
@@ -305,11 +288,9 @@ fn promotion_can_be_prompted_cancelled_and_completed_with_an_explicit_choice() {
     app.dispatch(Command::Undo);
     app.dispatch(Command::FlipBoard);
     app.dispatch(Command::ToggleCoordinates);
-    app.dispatch(Command::ToggleHelp);
     assert_eq!(app.game().fen(), promotion_fen);
     assert_eq!(app.orientation(), promotion_orientation);
     assert_eq!(app.coordinates_visible(), promotion_coordinates);
-    assert!(!app.help_visible());
     assert!(app.pending_promotion().is_some());
 
     app.dispatch(Command::Promote(Piece::Pawn));
