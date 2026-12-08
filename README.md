@@ -3,7 +3,7 @@
 Terminal chess with animated pixel-art pieces, a live scoresheet, and replay.
 Play locally or against [Maia-3](https://github.com/CSSLab/maia3).
 
-![Checkmatty in Orca showing the Art Deco pieces and scoresheet after White castles](docs/checkmatty.png)
+![Checkmatty showing the default Club theme and scoresheet after White castles](docs/checkmatty.png)
 
 ## Quick start
 
@@ -30,13 +30,12 @@ internet connection. Choose **Launch last mode** to skip the menu on startup.
 | `?` | Show all controls |
 | `q` | Quit |
 
-Choose **Club** in the Board and Pieces tabs for a classic green board and
-traditional pixel pieces. The Interface tab changes the menus and scoresheet
-and saves your choice for next time.
+**Club** is the default board and piece set. The Interface tab changes the
+menus and scoresheet and saves your choice for next time.
 
-Kitty, Ghostty, and Orca with **Inline Images** enabled can display the
-full-resolution pieces. Use `npm start -- --help` for launch options, or
-`cargo run --release` for the Ratatui frontend.
+For full-resolution pieces, use Kitty, Ghostty, or another terminal that
+supports the Kitty graphics protocol. Run `npm start -- --help` for launch
+options or `cargo run --release` for the Ratatui frontend.
 
 Built with [TUI SDK](https://tui-sdk.dev/docs). Maia-3 is installed separately and
 licensed under [AGPL-3.0](https://github.com/CSSLab/maia3/blob/main/LICENSE).

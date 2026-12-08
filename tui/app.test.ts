@@ -262,8 +262,8 @@ test("compact and flipped layouts preserve displayed orientation and mouse coord
 test("native pieces reuse the atlas and retain the paper behind placeholders", () => {
   const { app } = open(initial, 80, 24, true)
   assert.match(app.graphics(), /a=t,f=32,s=192,v=192/)
-  assert.equal(app.cell(37, 3).bg, "#e4d7b9")
-  assert.equal(app.cell(42, 3).bg, "#ad9778")
+  assert.equal(app.cell(37, 3).bg, "#ecead1")
+  assert.equal(app.cell(42, 3).bg, "#7d9768")
   app.press("?")
   assert.ok(app.find("Controls"))
   app.press("escape")
@@ -291,9 +291,10 @@ test("board and piece themes can be mixed with independent settings and controls
   ])
   const [cli] = session([{ type: "quit" }], ["--board-theme", "kiln", "--piece-theme", "alpine"])
   assert.deepEqual(starting.themes?.map(({ id }) => id), [
-    "art-deco", "nocturne", "kiln", "afterimage", "alpine", "blueprint", "club",
+    "club", "art-deco", "nocturne", "kiln", "afterimage", "alpine", "blueprint",
   ])
-  assert.deepEqual(board.appearance, { board: "nocturne", pieces: "art-deco" })
+  assert.deepEqual(starting.appearance, { board: "club", pieces: "club" })
+  assert.deepEqual(board.appearance, { board: "nocturne", pieces: "club" })
   assert.equal(board.pieceAtlas, undefined)
   assert.deepEqual(pieces.appearance, { board: "nocturne", pieces: "blueprint" })
   assert.ok(pieces.pieceAtlas)
@@ -302,13 +303,14 @@ test("board and piece themes can be mixed with independent settings and controls
   assert.equal(pieces.revision, starting.revision)
   assert.deepEqual(club.appearance, { board: "club", pieces: "club" })
   assert.ok(club.pieceAtlas)
-  assert.notEqual(club.pieceAtlas.data, pieces.pieceAtlas.data)
+  assert.equal(club.pieceAtlas.data, starting.pieceAtlas?.data)
   assert.deepEqual(cli.appearance, { board: "kiln", pieces: "alpine" })
 
   const { app, controller, requests } = open(starting, 80, 24, true)
   const menu = app.find("t Themes")
   assert.ok(menu)
   app.click(menu.x, menu.y)
+  app.press("down")
   app.press("down")
   app.press("enter")
   assert.deepEqual(requests.pop(), { type: "appearance", board: "nocturne" })
