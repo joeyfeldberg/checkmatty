@@ -4,7 +4,7 @@ import { boardRect, drawBoard, type BoardArea, type PieceAtlas } from "./board.t
 import { drawGameMenu, type GameMenu, type MenuAction } from "./game-menu.ts"
 import { headline } from "./headline.ts"
 import { glyphs, materialBalance, names, parsePosition, type JournalMove, type Kind, type Position, type Side, type Snapshot, type Theme } from "./model.ts"
-import type { MoveMotion } from "./motion.ts"
+import type { MotionStyle, MoveMotion } from "./motion.ts"
 import { color, interfaceInk, type InterfaceInk, type InterfaceThemeId } from "./palette.ts"
 import type { Preferences } from "./preferences.ts"
 
@@ -46,6 +46,7 @@ interface View {
   themes: Theme[]
   themePicker: ThemePicker
   interfaceTheme: InterfaceThemeId
+  motionStyle: MotionStyle
   motion: MoveMotion | null
   selectionTime: number | null
   monochrome: boolean
@@ -135,7 +136,8 @@ export function render(frame: Frame, view: View): Surface {
   if (view.dialog) {
     surface.hits = []
     if (view.dialog === "appearance") {
-      drawAppearance(frame, view.themePicker, view.themes, view.snapshot.appearance, surface.hits, surface.rail, ink, view.interfaceTheme)
+      drawAppearance(frame, view.themePicker, view.themes, view.snapshot.appearance, surface.hits,
+        surface.rail, ink, view.interfaceTheme, view.motionStyle)
     } else {
       drawDialog(painter, view, surface.hits)
     }
@@ -488,7 +490,7 @@ function drawDialog({ frame, ink, text }: Painter, view: View, hits: Hit[]) {
       ["y  /  p", "Copy FEN / copy PGN"],
       ["u  /  n", "Undo / new game"],
       ["f  /  c", "Flip / toggle coordinates"],
-      ["t", "Board, Pieces, Interface"],
+      ["t", "Themes and motion"],
       ["m", "Open the main menu"],
       ["Esc  q", "Close / quit"],
     ]

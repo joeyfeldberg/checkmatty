@@ -1,9 +1,10 @@
 import { paint, text, widthOf, type Frame, type Rect } from "tui"
 import type { Appearance, Theme } from "./model.ts"
+import { motionStyles, type MotionStyle } from "./motion.ts"
 import { hex, interfaceThemes, type InterfaceInk, type InterfaceThemeId } from "./palette.ts"
 import type { Hit } from "./view.ts"
 
-export const appearanceParts = ["board", "pieces", "interface"] as const
+export const appearanceParts = ["board", "pieces", "interface", "motion"] as const
 export type AppearancePart = (typeof appearanceParts)[number]
 
 export interface ThemePicker {
@@ -13,17 +14,19 @@ export interface ThemePicker {
 
 export function drawAppearance(
   frame: Frame, picker: ThemePicker, themes: Theme[], appearance: Appearance, hits: Hit[],
-  rail: Rect | undefined, ink: InterfaceInk, interfaceTheme: InterfaceThemeId,
+  rail: Rect | undefined, ink: InterfaceInk, interfaceTheme: InterfaceThemeId, motion: MotionStyle,
 ) {
   const { part } = picker
-  const choices = part === "interface" ? interfaceThemes.map((theme) => ({
-    id: theme.id, name: theme.name, swatches: [theme.ink.paper, theme.ink.red],
-  })) : themes.map((theme) => ({
-    id: theme.id,
-    name: theme.name,
-    swatches: (part === "board" ? [theme.board.light, theme.board.dark] : theme.pieceColors).map(hex),
-  }))
-  const applied = part === "interface" ? interfaceTheme : appearance[part]
+  const choices: readonly { id: string; name: string; swatches?: readonly `#${string}`[] }[] =
+    part === "motion" ? motionStyles
+      : part === "interface" ? interfaceThemes.map((theme) => ({
+        id: theme.id, name: theme.name, swatches: [theme.ink.paper, theme.ink.red],
+      })) : themes.map((theme) => ({
+        id: theme.id,
+        name: theme.name,
+        swatches: (part === "board" ? [theme.board.light, theme.board.dark] : theme.pieceColors).map(hex),
+      }))
+  const applied = part === "motion" ? motion : part === "interface" ? interfaceTheme : appearance[part]
   const columns = Math.min(rail?.columns ?? frame.rect.columns - 2, 40)
   const rows = Math.min(frame.rect.rows - (rail ? rail.y + 2 : 0), choices.length + 8)
   if (columns < 8 || rows < 6) return
@@ -35,14 +38,14 @@ export function drawAppearance(
   paint(frame, { ...panel, x: x + 1, y: y + 1 }, { bg: ink.edge })
   paint(frame, panel, { bg: ink.cream })
   text(frame, x, y, "━".repeat(columns), { fg: ink.red, bg: ink.cream }, panel)
-  text(frame, body.x, y + 1, "Themes", { fg: ink.carbon, bg: ink.cream, bold: true }, body)
+  text(frame, body.x, y + 1, "Appearance", { fg: ink.carbon, bg: ink.cream, bold: true }, body)
   const appliedName = choices.find(({ id }) => id === applied)?.name ?? ""
   text(frame, body.x, y + 2, appliedName, { fg: ink.quiet, bg: ink.cream }, body)
 
-  const tabLabels = body.columns >= 28 ? [" Board ", " Pieces ", " Interface "]
-    : body.columns >= 22 ? ["Board", "Pieces", "Interface"]
-      : body.columns >= 15 ? ["Board", "Pieces", "UI"]
-        : [" B ", " P ", " UI "]
+  const tabLabels = body.columns >= 29 ? ["Board", "Pieces", "Interface", "Motion"]
+    : body.columns >= 22 ? ["Board", "Pieces", "UI", "Motion"]
+      : body.columns >= 13 ? ["B", "P", "UI", "Motion"]
+        : ["B", "P", "UI", "FX"]
   let left = body.x
   for (const [index, tabPart] of appearanceParts.entries()) {
     const active = tabPart === part
@@ -66,7 +69,7 @@ export function drawAppearance(
     paint(frame, row, { bg: background })
     text(frame, row.x, row.y, selected ? "✓" : focused ? "›" : " ", { fg: ink.red, bg: background }, row)
     text(frame, row.x + 2, row.y, theme.name, { fg: ink.carbon, bg: background, bold: selected }, row)
-    if (row.columns >= 18) {
+    if (row.columns >= 18 && theme.swatches) {
       for (const [i, shade] of theme.swatches.entries()) {
         text(frame, row.x + row.columns - 5 + i * 2, row.y, "  ", { bg: shade }, row)
       }
