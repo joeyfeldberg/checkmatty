@@ -17,13 +17,13 @@ use crate::{
 #[serde(rename_all = "kebab-case")]
 pub(crate) enum ThemeId {
     #[default]
+    Club,
     ArtDeco,
     Nocturne,
     Kiln,
     Afterimage,
     Alpine,
     Blueprint,
-    Club,
 }
 
 #[derive(Clone, Copy, Serialize)]
@@ -54,6 +54,13 @@ pub(super) struct Theme {
 }
 
 pub(super) const THEMES: &[Theme] = &[
+    Theme {
+        id: ThemeId::Club,
+        name: "Club",
+        board: club::BOARD,
+        piece_colors: club::PIECE_COLORS,
+        paint: club::piece_rgba,
+    },
     Theme {
         id: ThemeId::ArtDeco,
         name: "Art Deco",
@@ -102,13 +109,6 @@ pub(super) const THEMES: &[Theme] = &[
         board: blueprint::BOARD,
         piece_colors: [0xc5e8ec, 0x504b6a],
         paint: blueprint::piece_rgba,
-    },
-    Theme {
-        id: ThemeId::Club,
-        name: "Club",
-        board: club::BOARD,
-        piece_colors: club::PIECE_COLORS,
-        paint: club::piece_rgba,
     },
 ];
 
