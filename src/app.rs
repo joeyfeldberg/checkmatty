@@ -240,7 +240,21 @@ impl App {
             return Err(EngineMoveError::NotEngineTurn);
         }
         let record = self.game.play_move(mv)?;
+        let selection = self.selected;
+        let cursor = self.cursor;
         self.finish_move(&record);
+        // The reply may capture the selected piece or change its legal destinations.
+        if !self.game.is_game_over()
+            && let Some(square) = selection
+            && self
+                .game
+                .piece_at(square)
+                .is_some_and(|piece| piece.color == self.game.side_to_move())
+        {
+            self.cursor = cursor;
+            self.selected = Some(square);
+            self.legal_moves = self.game.legal_moves_from(square);
+        }
         Ok(record)
     }
 
@@ -320,15 +334,21 @@ impl App {
             self.message = "Game over — press n for a new game".to_owned();
             return;
         }
-        if self.is_engine_turn() {
-            self.message = format!("{} is thinking", self.engine_name().unwrap_or("Engine"));
-            return;
-        }
-
+        let player_color = self
+            .engine_color
+            .map_or(self.game.side_to_move(), |engine_color| !engine_color);
         let friendly = self
             .game
             .piece_at(square)
-            .is_some_and(|piece| piece.color == self.game.side_to_move());
+            .is_some_and(|piece| piece.color == player_color);
+        if self.is_engine_turn() {
+            if friendly {
+                self.selected = (self.selected != Some(square)).then_some(square);
+                self.legal_moves.clear();
+            }
+            self.message = format!("{} is thinking", self.engine_name().unwrap_or("Engine"));
+            return;
+        }
 
         let Some(from) = self.selected else {
             if friendly {
