@@ -1,19 +1,19 @@
-//! Club's ivory and charcoal Staunton pieces, drawn on a 48-pixel grid.
+//! Club's porcelain and graphite Staunton pieces, drawn on a 48-pixel grid.
 
 use crate::render::{PieceKind, Side};
 
 use super::BoardPalette;
 
 pub(super) const BOARD: BoardPalette = BoardPalette {
-    light: 0xe9e5ce,
-    dark: 0x79916b,
+    light: 0xecead1,
+    dark: 0x7d9768,
     selected: [0xf1df9b, 0xb4b867],
     check: [0xf1b9a3, 0xbe7967],
     accent: 0x374b33,
     frame: 0x778268,
 };
 
-pub(super) const PIECE_COLORS: [u32; 2] = [0xf6eedc, 0x34343a];
+pub(super) const PIECE_COLORS: [u32; 2] = [0xf8f8f4, 0x454650];
 
 const GRID: usize = 48;
 type Point = (i32, i32);
@@ -24,49 +24,51 @@ struct Finish {
     carving: Rgba,
     shadow: Rgba,
     face: Rgba,
-    bevel: Rgba,
-    light: Rgba,
 }
 
-const IVORY: Finish = Finish {
-    outline: [74, 61, 51, 255],
-    carving: [124, 108, 92, 255],
-    shadow: [187, 169, 146, 255],
-    face: [227, 213, 190, 255],
-    bevel: [246, 238, 220, 255],
-    light: [255, 250, 237, 255],
+const PORCELAIN: Finish = Finish {
+    outline: [52, 52, 55, 255],
+    carving: [92, 94, 99, 255],
+    shadow: [200, 203, 208, 255],
+    face: [248, 248, 244, 255],
 };
 
-const CHARCOAL: Finish = Finish {
-    outline: [23, 22, 25, 255],
-    carving: [35, 33, 38, 255],
-    shadow: [52, 52, 58, 255],
-    face: [75, 76, 81, 255],
-    bevel: [101, 103, 107, 255],
-    light: [132, 135, 135, 255],
+const GRAPHITE: Finish = Finish {
+    outline: [26, 26, 30, 255],
+    carving: [38, 38, 44, 255],
+    shadow: [55, 56, 64, 255],
+    face: [82, 83, 91, 255],
 };
 
 const PAWN: &[Point] = &[
-    (21, 14),
-    (27, 14),
-    (31, 17),
-    (32, 21),
-    (31, 24),
-    (27, 27),
-    (30, 29),
-    (30, 31),
-    (27, 32),
-    (29, 36),
-    (32, 39),
-    (16, 39),
-    (19, 36),
-    (21, 32),
-    (18, 31),
-    (18, 29),
-    (21, 27),
-    (17, 24),
-    (16, 21),
-    (17, 17),
+    (21, 12),
+    (27, 12),
+    (30, 14),
+    (32, 18),
+    (32, 22),
+    (30, 25),
+    (28, 26),
+    (31, 28),
+    (31, 30),
+    (28, 31),
+    (29, 34),
+    (31, 36),
+    (35, 39),
+    (37, 42),
+    (37, 45),
+    (11, 45),
+    (11, 42),
+    (13, 39),
+    (17, 36),
+    (19, 34),
+    (20, 31),
+    (17, 30),
+    (17, 28),
+    (20, 26),
+    (18, 25),
+    (16, 22),
+    (16, 18),
+    (18, 14),
 ];
 
 const KNIGHT: &[Point] = &[
@@ -99,92 +101,90 @@ const KNIGHT: &[Point] = &[
     (13, 39),
 ];
 
+// The mitre's diagonal slot is cut out of the silhouette, so it stays visible
+// when light and dark pieces are composited on different board colors.
 const BISHOP: &[Point] = &[
-    (22, 6),
-    (26, 6),
-    (28, 8),
-    (27, 10),
-    (33, 17),
-    (35, 22),
-    (33, 26),
-    (28, 29),
-    (30, 31),
-    (29, 33),
-    (27, 34),
+    (22, 5),
+    (26, 5),
+    (28, 7),
+    (28, 9),
+    (26, 11),
+    (29, 13),
+    (25, 24),
+    (28, 25),
+    (32, 15),
+    (35, 20),
+    (37, 25),
+    (38, 30),
+    (36, 34),
+    (33, 37),
     (31, 39),
     (17, 39),
-    (21, 34),
-    (19, 33),
-    (18, 31),
-    (20, 29),
-    (15, 26),
-    (13, 22),
-    (15, 17),
-    (21, 10),
-    (20, 8),
+    (15, 37),
+    (13, 34),
+    (11, 30),
+    (11, 26),
+    (13, 21),
+    (16, 16),
+    (21, 11),
+    (20, 9),
+    (20, 7),
 ];
 
 const ROOK: &[Point] = &[
-    (12, 11),
-    (19, 11),
+    (11, 12),
+    (14, 10),
+    (18, 10),
     (19, 16),
     (21, 16),
-    (21, 11),
-    (27, 11),
+    (21, 10),
+    (27, 10),
     (27, 16),
     (29, 16),
-    (29, 11),
-    (36, 11),
+    (30, 10),
+    (34, 10),
+    (37, 12),
     (36, 21),
-    (32, 25),
-    (30, 25),
-    (31, 32),
-    (33, 36),
-    (36, 39),
-    (12, 39),
-    (15, 36),
-    (17, 32),
-    (18, 25),
-    (16, 25),
+    (33, 24),
+    (32, 24),
+    (34, 38),
+    (14, 38),
+    (16, 24),
+    (15, 24),
     (12, 21),
 ];
 
 const QUEEN: &[Point] = &[
-    (9, 14),
-    (9, 11),
-    (13, 10),
+    (7, 15),
+    (7, 11),
+    (9, 9),
+    (13, 9),
     (16, 12),
-    (16, 15),
-    (18, 19),
-    (19, 13),
-    (18, 10),
-    (20, 8),
-    (22, 9),
-    (23, 12),
-    (24, 17),
-    (25, 12),
-    (26, 9),
-    (28, 8),
-    (30, 10),
-    (29, 13),
-    (30, 19),
-    (32, 15),
+    (16, 16),
+    (19, 21),
+    (21, 13),
+    (19, 10),
+    (19, 6),
+    (22, 3),
+    (26, 3),
+    (29, 6),
+    (29, 10),
+    (27, 13),
+    (29, 21),
+    (32, 16),
     (32, 12),
-    (35, 10),
-    (39, 11),
-    (39, 14),
-    (37, 16),
-    (34, 25),
-    (31, 29),
-    (29, 29),
-    (28, 34),
-    (34, 39),
-    (14, 39),
-    (20, 34),
-    (19, 29),
-    (17, 29),
-    (14, 25),
-    (11, 16),
+    (35, 9),
+    (39, 9),
+    (41, 11),
+    (41, 15),
+    (38, 18),
+    (34, 31),
+    (31, 37),
+    (31, 39),
+    (17, 39),
+    (17, 37),
+    (14, 31),
+    (10, 18),
 ];
 
 const KING: &[Point] = &[
@@ -194,24 +194,22 @@ const KING: &[Point] = &[
     (31, 8),
     (31, 12),
     (26, 12),
-    (26, 15),
-    (31, 15),
-    (35, 18),
-    (36, 22),
-    (34, 26),
-    (30, 30),
-    (29, 30),
-    (29, 34),
-    (34, 39),
-    (14, 39),
-    (19, 34),
-    (19, 30),
-    (18, 30),
-    (14, 26),
-    (12, 22),
-    (13, 18),
-    (17, 15),
-    (22, 15),
+    (26, 16),
+    (29, 14),
+    (34, 14),
+    (39, 18),
+    (40, 23),
+    (38, 28),
+    (31, 35),
+    (31, 39),
+    (17, 39),
+    (17, 35),
+    (10, 28),
+    (8, 23),
+    (9, 18),
+    (14, 14),
+    (19, 14),
+    (22, 16),
     (22, 12),
     (17, 12),
     (17, 8),
@@ -236,46 +234,38 @@ fn polygon_contains(points: &[Point], x: usize, y: usize) -> bool {
 
 fn silhouette(kind: PieceKind) -> [bool; GRID * GRID] {
     let (body, half_width) = match kind {
-        PieceKind::Pawn => (PAWN, 13),
-        PieceKind::Knight => (KNIGHT, 16),
-        PieceKind::Bishop => (BISHOP, 15),
-        PieceKind::Rook => (ROOK, 16),
-        PieceKind::Queen => (QUEEN, 16),
-        PieceKind::King => (KING, 16),
+        PieceKind::Pawn => (PAWN, 0),
+        PieceKind::Knight => (KNIGHT, 15),
+        PieceKind::Bishop => (BISHOP, 14),
+        PieceKind::Rook => (ROOK, 15),
+        PieceKind::Queen => (QUEEN, 15),
+        PieceKind::King => (KING, 15),
     };
     let foot = [
-        (29 - half_width, 35),
-        (19 + half_width, 35),
-        (22 + half_width, 39),
+        (28 - half_width, 36),
+        (20 + half_width, 36),
+        (23 + half_width, 38),
         (24 + half_width, 41),
-        (24 + half_width, 43),
-        (22 + half_width, 45),
-        (26 - half_width, 45),
-        (24 - half_width, 43),
+        (24 + half_width, 45),
+        (24 - half_width, 45),
         (24 - half_width, 41),
-        (26 - half_width, 39),
+        (25 - half_width, 38),
     ];
     std::array::from_fn(|index| {
         let x = index % GRID;
         let y = index / GRID;
-        polygon_contains(body, x, y) || polygon_contains(&foot, x, y)
+        polygon_contains(body, x, y) || (half_width > 0 && polygon_contains(&foot, x, y))
     })
 }
 
 fn carve(kind: PieceKind, x: usize, y: usize) -> bool {
     match kind {
-        PieceKind::Pawn => y == 30,
         PieceKind::Knight => {
             ((27..=28).contains(&x) && (15..=16).contains(&y))
-                || ((36..=38).contains(&x) && y == 24)
                 || ((35..=38).contains(&x) && y == 27)
-                || ((13..=21).contains(&y) && (26..=28).contains(&(x + y / 2)))
-                || ((22..=34).contains(&y) && x == 14 + (y - 22) / 4)
         }
-        PieceKind::Bishop => ((15..=24).contains(&y) && (35..=37).contains(&(x + y))) || y == 31,
-        PieceKind::Rook => y == 21 || y == 24,
-        PieceKind::Queen => y == 25 || y == 29,
-        PieceKind::King => y == 28 || y == 31,
+        PieceKind::Rook => y == 23,
+        _ => false,
     }
 }
 
@@ -285,29 +275,26 @@ fn texture(
     finish: &Finish,
 ) -> [Rgba; GRID * GRID] {
     let mut pixels = [[0; 4]; GRID * GRID];
-    for y in 2..GRID - 2 {
+    for y in 1..GRID - 1 {
         let row = y * GRID;
         for x in 1..GRID - 1 {
             let at = row + x;
             if !silhouette[at] {
                 continue;
             }
-            let top = !silhouette[at - GRID];
-            let bottom = !silhouette[at + GRID];
-            let left = !silhouette[at - 1];
-            let right = !silhouette[at + 1];
-            pixels[at] = if top || bottom || left || right {
+            let edge = !silhouette[at - GRID]
+                || !silhouette[at + GRID]
+                || !silhouette[at - 1]
+                || !silhouette[at + 1];
+            let plinth = kind != PieceKind::Pawn && y >= 37;
+            // One broad shadow follows the turning on the right of each piece.
+            let shade_start = if plinth { 33 } else { 27 + y.abs_diff(24) / 3 };
+            pixels[at] = if edge {
                 finish.outline
-            } else if y == 41 || carve(kind, x, y) {
+            } else if (plinth && y == 37) || carve(kind, x, y) {
                 finish.carving
-            } else if y == 39 {
-                finish.bevel
-            } else if y >= 42 || x >= 30 || !silhouette[at + GRID * 2] {
+            } else if x >= shade_start {
                 finish.shadow
-            } else if !silhouette[at - GRID * 2] && x <= 26 {
-                finish.light
-            } else if x < 25 {
-                finish.bevel
             } else {
                 finish.face
             };
@@ -318,8 +305,8 @@ fn texture(
 
 pub(super) fn piece_rgba(kind: PieceKind, side: Side, size: u32) -> Vec<u8> {
     let finish = match side {
-        Side::White => &IVORY,
-        Side::Black => &CHARCOAL,
+        Side::White => &PORCELAIN,
+        Side::Black => &GRAPHITE,
     };
     let pixels = texture(kind, &silhouette(kind), finish);
     let size = size as usize;
