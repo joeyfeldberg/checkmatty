@@ -7,15 +7,17 @@ import { probeOrcaGraphics } from "./graphics.ts"
 import type { Snapshot } from "./model.ts"
 import { preferencesPath, readPreferences, writePreferences } from "./preferences.ts"
 
-const cwd = fileURLToPath(new URL("..", import.meta.url))
 const args = process.argv.slice(2)
-const cargo = ["run", "--quiet", "--bin", "chess-tui", "--"]
+const backend = process.env.CHECKMATTY_BACKEND
+const command = backend ?? "cargo"
+const commandArgs = backend ? [] : ["run", "--quiet", "--bin", "chess-tui", "--"]
+const cwd = backend ? undefined : fileURLToPath(new URL("..", import.meta.url))
 const colorDepth = colorDepthOf(process.env)
 const graphicsArgument = args.findIndex((arg) => arg === "--graphics" || arg.startsWith("--graphics="))
 const graphics = graphicsArgument < 0 ? "auto"
   : args[graphicsArgument].split("=")[1] ?? args[graphicsArgument + 1]
 if (args.some((arg) => ["-h", "--help", "-V", "--version"].includes(arg))) {
-  const result = spawnSync("cargo", [...cargo, ...args], { cwd, stdio: "inherit" })
+  const result = spawnSync(command, [...commandArgs, ...args], { cwd, stdio: "inherit" })
   if (result.error) console.error(result.error.message)
   process.exitCode = result.status ?? 1
 } else if (!process.stdin.isTTY || !process.stdout.isTTY) {
@@ -42,7 +44,7 @@ async function run(nativeGraphics: boolean, orcaImages: boolean) {
   const engineArgument = args.findIndex((arg) => arg === "--engine" || arg.startsWith("--engine="))
   const engine = engineArgument < 0 ? undefined : args[engineArgument].split("=")[1] ?? args[engineArgument + 1]
   const lastGame = engineArgument < 0 && preferences.startup === "last" ? preferences.lastGame : undefined
-  const child = spawn("cargo", [...cargo, "--stdio", ...args], { cwd, stdio: "pipe" })
+  const child = spawn(command, [...commandArgs, "--stdio", ...args], { cwd, stdio: "pipe" })
   let stderr = ""
   let closing = false
   let processError = ""
@@ -105,7 +107,7 @@ async function run(nativeGraphics: boolean, orcaImages: boolean) {
     closing = true
     lines.close()
     child.stdin.end()
-    // A running game exits on EOF. A pending Cargo build may need a signal.
+    // Give the session time to exit on EOF before terminating the child.
     const timeout = setTimeout(() => child.kill(), 2500)
     await closed
     clearTimeout(timeout)

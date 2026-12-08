@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+
+app_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+CHECKMATTY_BACKEND="$app_dir/checkmatty-backend" exec node "$app_dir/checkmatty.mjs" "$@"

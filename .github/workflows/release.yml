@@ -1,0 +1,83 @@
+name: Release packages
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/release.yml'
+      - 'scripts/**'
+      - 'src/**'
+      - 'tui/**'
+      - 'tests/**'
+      - 'Cargo.*'
+      - 'package*.json'
+      - 'tsconfig.json'
+  push:
+    tags: ['v[0-9]*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Package ${{ matrix.platform }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      matrix:
+        include:
+          - { platform: macos-arm64, runner: macos-15 }
+          - { platform: macos-x64, runner: macos-15-intel }
+          - { platform: linux-arm64, runner: ubuntu-22.04-arm }
+          - { platform: linux-x64, runner: ubuntu-22.04 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: rustup default stable
+      - run: npm ci
+      - run: cargo test --locked --all-targets
+      - run: npm run typecheck
+      - run: npm test
+      - name: Build and test release archive
+        env:
+          ARCHIVE: checkmatty-${{ matrix.platform }}.tar.gz
+        run: |
+          bash scripts/package-release.sh
+          install_dir=$(mktemp -d)
+          tar -xzf "target/dist/$ARCHIVE" -C "$install_dir"
+          cd "$install_dir"
+          node_bin=$(dirname "$(command -v node)")
+          export PATH="$node_bin:/usr/bin:/bin"
+          ./checkmatty/checkmatty --help | grep -F 'Usage: checkmatty [OPTIONS]'
+          version=$(./checkmatty/checkmatty --version)
+          printf '%s\n' "$version"
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            test "$version" = "checkmatty ${GITHUB_REF_NAME#v}"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: checkmatty-${{ matrix.platform }}
+          path: target/dist/checkmatty-${{ matrix.platform }}.tar.gz
+          if-no-files-found: error
+
+  publish:
+    name: Publish release
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          pattern: checkmatty-*
+          path: dist
+          merge-multiple: true
+      - name: Publish archives on GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release create "$GITHUB_REF_NAME" dist/*.tar.gz --verify-tag --generate-notes
