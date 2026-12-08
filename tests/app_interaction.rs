@@ -373,6 +373,42 @@ fn engine_games_enforce_turn_ownership_and_validate_engine_moves() {
 }
 
 #[test]
+fn a_piece_selected_while_the_engine_thinks_can_move_after_its_reply() {
+    let mut app = App::vs_engine(Color::White);
+    dispatch_move(&mut app, "e2e4");
+
+    app.dispatch(Command::ActivateSquare(Square::G1));
+    let selected_during_search = app.selected();
+    assert!(app.legal_moves().is_empty());
+    app.dispatch(Command::ActivateSquare(Square::F3));
+    assert_eq!(app.game().ply_count(), 1);
+
+    app.apply_engine_move("e7e5".parse().unwrap()).unwrap();
+
+    assert_eq!(app.selected(), Some(Square::G1));
+    assert_eq!(selected_during_search, Some(Square::G1));
+    assert_eq!(app.cursor(), Square::F3);
+    assert!(app.legal_moves().iter().any(|mv| mv.to == Square::F3));
+    app.dispatch(Command::Activate);
+    assert_eq!(app.game().last_move().unwrap().san, "Nf3");
+}
+
+#[test]
+fn the_engine_capturing_the_selected_piece_clears_the_selection() {
+    let mut app = App::vs_engine(Color::White);
+    dispatch_move(&mut app, "e2e4");
+    app.apply_engine_move("d7d5".parse().unwrap()).unwrap();
+    dispatch_move(&mut app, "g1f3");
+    app.dispatch(Command::ActivateSquare(Square::E4));
+    assert_eq!(app.selected(), Some(Square::E4));
+
+    app.apply_engine_move("d5e4".parse().unwrap()).unwrap();
+
+    assert_eq!(app.selected(), None);
+    assert!(app.legal_moves().is_empty());
+}
+
+#[test]
 fn engine_undo_returns_to_the_previous_human_decision() {
     let mut app = App::vs_engine(Color::White);
     dispatch_move(&mut app, "e2e4");
